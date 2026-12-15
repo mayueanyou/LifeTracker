@@ -80,6 +80,26 @@ fun MoneySection(reading: Boolean, checks: Int) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val s = state ?: return
 
+    // What Android hid this week, from an app that may carry purchases -- with what to do about it.
+    val hidden = remember(checks, version) { MoneyApps.hidden(context) }
+    if (hidden.isNotEmpty()) {
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.padding(bottom = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text("Hidden by Android", style = MaterialTheme.typography.titleSmall)
+                Text("Android hides a notification that seems to hold a one-time code from apps that read " +
+                    "notifications — and, while such a text is in a conversation, every later text in it too. " +
+                    "Open the conversation, or swipe its notification away, and the next texts can be read. " +
+                    "A purchase that was missed can be added to its stay.", fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                hidden.sortedByDescending { it.time }.take(6).forEach { h ->
+                    Text("• " + listOf(h.title, h.app).filter { it.isNotEmpty() }.distinct().joinToString(" · ") +
+                        " · " + WHEN_HIDDEN.format(java.time.Instant.ofEpochMilli(h.time)), fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
     if (s.apps.isEmpty()) {
         Text(if (reading) "No purchases read yet — they appear here after your next card payment."
             else "Android opens its Notification access page at Life Tracker's switch — turn it on, then come back.",
@@ -156,3 +176,6 @@ private fun Quote(p: PaymentRow) {
     Text("“$words”", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
         overflow = TextOverflow.Ellipsis)
 }
+
+private val WHEN_HIDDEN = java.time.format.DateTimeFormatter.ofPattern("EEE h:mm a", java.util.Locale.getDefault())
+    .withZone(java.time.ZoneId.systemDefault())

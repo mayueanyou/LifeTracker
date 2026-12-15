@@ -59,6 +59,35 @@ object MoneyApps {
     }
 
     /** Bumped by every decision, rule and verdict, so totals worked out earlier are worked out again. */
+    /** A notification Android hid, as far as it can be told: when, from which app, and its title. */
+    class Hidden(val time: Long, val pkg: String, val app: String, val title: String)
+
+    private const val KEY_HIDDEN = "hidden"
+    private const val HIDDEN_KEEP_MS = 7 * 24 * 3600_000L
+    private const val SAME_CONVERSATION_MS = 30 * 60_000L
+
+    /** The last week's. */
+    fun hidden(context: Context): List<Hidden> {
+        val since = System.currentTimeMillis() - HIDDEN_KEEP_MS
+        val list = runCatching { org.json.JSONArray(prefs(context).getString(KEY_HIDDEN, "[]")) }.getOrNull() ?: return emptyList()
+        return (0 until list.length()).map { list.getJSONObject(it) }
+            .map { Hidden(it.getLong("t"), it.getString("pkg"), it.getString("app"), it.optString("title")) }
+            .filter { it.time >= since }
+    }
+
+    /** False when it is the same conversation as one kept in the last half hour -- every new text updates it. */
+    fun noteHidden(context: Context, pkg: String, app: String, title: String, time: Long): Boolean {
+        val kept = hidden(context)
+        if (kept.any { it.pkg == pkg && it.title == title && time - it.time < SAME_CONVERSATION_MS }) return false
+        val list = org.json.JSONArray()
+        (kept + Hidden(time, pkg, app, title)).takeLast(30).forEach {
+            list.put(org.json.JSONObject().put("t", it.time).put("pkg", it.pkg).put("app", it.app).put("title", it.title))
+        }
+        prefs(context).edit().putString(KEY_HIDDEN, list.toString()).apply()
+        changed(context)
+        return true
+    }
+
     fun version(context: Context) = prefs(context).getInt(KEY_VERSION, 0)
     fun changed(context: Context) { prefs(context).edit().putInt(KEY_VERSION, version(context) + 1).apply() }
 

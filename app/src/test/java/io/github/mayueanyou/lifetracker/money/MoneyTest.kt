@@ -33,6 +33,9 @@ class MoneyTest {
         assertEquals("Tops Markets", Reading.tidy("TOPS MARKETS #362"))
         assertEquals("Asia Food Market 2", Reading.tidy("ASIA FOOD MARKET 2"))
         assertEquals("KFC", Reading.merchant("Bank", "Purchase", "You spent \$16.19 at KFC on 11/17"))
+        // Discover's texts carry on after the shop: "... at TRADER JOES was made on 12/15."
+        assertEquals("Trader Joes", Reading.merchant("Messages", "Discover",
+            "Discover Card: A transaction of \$23.40 at TRADER JOES was made on 12/15.", useTitle = false))
     }
 
     @Test fun notSpending() {

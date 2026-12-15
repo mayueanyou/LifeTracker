@@ -90,7 +90,8 @@ object Reading {
     private val CAPS_MERCHANT = Regex("(?u)(?:(?<![\\p{L}])(?:at|with|to|from|en|em|chez|bei|presso|bij)(?![\\p{L}])|@)\\s+(?<merchant>\\p{Lu}[\\p{Lu}\\p{N}&'.*#\\- ]{1,40})")
 
     // Words that end a merchant's name: "COSTCO GAS on 11/18", "STARBUCKS ON NOV 18".
-    private val MERCHANT_END = Regex("(?i)\\s+(?:on|for|with|using|via|el|le|am|il|op|ref|avl|bal)(?:\\s+|$)")
+    // Also where the sentence carries on: "...at TRADER JOES was made on 12/15".
+    private val MERCHANT_END = Regex("(?i)\\s+(?:on|for|with|using|via|was|were|is|has|el|le|am|il|op|ref|avl|bal)(?:\\s+|$)")
 
     // A "merchant" that is really the card or the sentence: "was charged...", "Visa 1234".
     private val NOT_MERCHANT = Regex("(?i)^(?:was|is|has|have|been|charged|used|made|ending)\\b|\\b(?:card|visa|mastercard|debit|credit|account|a/c|ending)\\b|•|\\*\\*")

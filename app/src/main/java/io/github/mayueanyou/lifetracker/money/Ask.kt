@@ -54,6 +54,30 @@ object Ask {
             .build())
     }
 
+    /** Android hid a notification that likely held a purchase: from a known sender, or a bank's own app. */
+    fun hidden(context: Context, app: String, sender: String) {
+        if (!Recording.hasNotifications(context)) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Money", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Asks once whether purchases from a new app should count."
+            })
+        }
+        val text = "Android hid it because it looked like it held a code, so a purchase in it could not be read. " +
+            "Open it in $app, or swipe it away, so the next ones can be read — and add anything missed to its stay."
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(HIDDEN_ID, NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_recording)
+            .setContentTitle(if (sender.isNotEmpty()) "A message from $sender was hidden" else "A notification from $app was hidden")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build())
+    }
+
+    private const val HIDDEN_ID = 999
+
     fun id(pkg: String) = 1000 + (pkg.hashCode() and 0x3fffffff) % 100_000 * 2
 }
 

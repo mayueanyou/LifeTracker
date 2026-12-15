@@ -95,6 +95,10 @@ interface MoneyDao {
 
     @Query("SELECT COUNT(*) FROM payment") suspend fun paymentCount(): Int
 
+    /** Purchases read from one sender -- a bank's texts, say -- in one app. */
+    @Query("SELECT COUNT(*) FROM payment WHERE pkg = :pkg AND title = :title AND kind = 'purchase'")
+    suspend fun purchasesFrom(pkg: String, title: String): Int
+
     @Insert suspend fun insertItem(row: CostItemRow): Long
 
     @Query("SELECT * FROM cost_item WHERE at >= :from AND at < :until ORDER BY at, id")
