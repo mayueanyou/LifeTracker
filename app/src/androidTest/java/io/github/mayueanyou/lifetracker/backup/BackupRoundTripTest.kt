@@ -12,6 +12,8 @@ import io.github.mayueanyou.lifetracker.data.ScreenAppRow
 import io.github.mayueanyou.lifetracker.data.ScreenDayRow
 import io.github.mayueanyou.lifetracker.data.ScreenSessionRow
 import io.github.mayueanyou.lifetracker.money.MoneyApps
+import io.github.mayueanyou.lifetracker.money.Categories
+import io.github.mayueanyou.lifetracker.money.Category
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +55,8 @@ class BackupRoundTripTest {
         db.places().upsert(PlaceRow("Home", 47.6, -122.3, 60.0))
         MoneyApps.set(context, "com.example.wallet", true)
         MoneyApps.set(context, "com.example.shop", false)
+        context.getSharedPreferences("categories", 0).edit().clear().commit()
+        Categories.choose(context, "cafe", Category.SHOPPING)
 
         val dayFile = DayFile.write(context, day)
         val places = DayFile.writePlaces(context)
@@ -60,6 +64,7 @@ class BackupRoundTripTest {
 
         db.clearAllTables()
         context.getSharedPreferences("money", 0).edit().clear().commit()
+        context.getSharedPreferences("categories", 0).edit().clear().commit()
         DayFile.readPlaces(context, places)
         DayFile.read(context, dayFile)
         DayFile.readSettings(context, settings)
@@ -76,6 +81,8 @@ class BackupRoundTripTest {
         assertEquals(listOf("Home"), db.places().places().map { it.name })
         assertTrue(MoneyApps.counts(context, "com.example.wallet"))
         assertFalse(MoneyApps.counts(context, "com.example.shop"))
+        // Your category for a shop comes back with the rest.
+        assertEquals(Category.SHOPPING, Categories.chosen(context)["cafe"])
 
         // Reading the same backup again adds nothing.
         DayFile.read(context, dayFile)

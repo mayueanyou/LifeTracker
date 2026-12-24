@@ -46,7 +46,7 @@ object Lookups {
         var answered = 0
         for ((lat, lon) in spots.distinctBy { Places.key("spot", it.first, it.second) }) {
             val result = runCatching { spotName(lat, lon) }.getOrNull() ?: continue   // nothing answered: ask again later
-            dao.upsertLookup(LookupRow(Places.key("spot", lat, lon), "spot", result.first, result.second, System.currentTimeMillis()))
+            dao.upsertLookup(LookupRow(Places.key("spot", lat, lon), "spot", result.name, result.exact, System.currentTimeMillis(), result.tag))
             answered++
             delay(1100)
         }
@@ -59,14 +59,17 @@ object Lookups {
         return answered
     }
 
-    /** A spot's name and whether it is exact; null when no service could answer. */
-    fun spotName(lat: Double, lon: Double): Pair<String?, Boolean>? {
+    /** A spot's name, whether it is exact, and what kind of place it is ("amenity=cafe"). */
+    data class Spot(val name: String?, val exact: Boolean, val tag: String? = null)
+
+    /** Null when no service could answer. */
+    fun spotName(lat: Double, lon: Double): Spot? {
         val inside = runCatching { building(lat, lon) }.getOrNull()
-        if (inside?.second == true) return inside
-        nearby(lat, lon)?.let { return it to false }
+        if (inside?.exact == true) return inside
+        nearby(lat, lon)?.let { return it }
         val address = runCatching { address(lat, lon) }.getOrNull()
         return when {
-            address != null -> address to false
+            address != null -> address
             inside != null -> inside       // Overpass answered, with a nearby name or none
             else -> null
         }
@@ -92,11 +95,11 @@ object Lookups {
     }
 
     /** The most likely named place within 150 m, from Photon's nearest few. */
-    private fun nearby(lat: Double, lon: Double): String? {
+    private fun nearby(lat: Double, lon: Double): Spot? {
         val text = http("https://photon.komoot.io/reverse?lat=$lat&lon=$lon&limit=15&radius=0.15&lang=en", null, 10_000)
             ?: return null
         val features = JSONObject(text).optJSONArray("features") ?: return null
-        var best: Pair<Double, String>? = null
+        var best: Pair<Double, Spot>? = null
         for (i in 0 until features.length()) {
             val f = features.getJSONObject(i)
             val p = f.optJSONObject("properties") ?: continue
@@ -107,25 +110,25 @@ object Lookups {
             val away = Geo.metres(lat, lon, c.getDouble(1), c.getDouble(0))
             if (away > 150) continue
             val score = w / (1 + away / 30)
-            if (best == null || score > best.first) best = score to name
+            if (best == null || score > best.first) best = score to Spot(name, false, "${p.optString("osm_key")}=${p.optString("osm_value")}")
         }
         return best?.second
     }
 
     /** "near 120 Main Street", or the name of the nearest object when it is a real place. */
-    private fun address(lat: Double, lon: Double): String? {
+    private fun address(lat: Double, lon: Double): Spot? {
         val text = http("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=$lat&lon=$lon", null, 10_000)
             ?: return null
         val json = JSONObject(text)
         val name = json.optString("name").takeIf { it.isNotBlank() }
-        if (name != null && json.optString("type") !in SKIP) return name
+        if (name != null && json.optString("type") !in SKIP) return Spot(name, false, "${json.optString("category")}=${json.optString("type")}")
         val a = json.optJSONObject("address") ?: return null
         val street = listOf(a.optString("house_number"), a.optString("road")).filter { it.isNotBlank() }.joinToString(" ")
-        return if (street.isNotBlank()) "near $street" else null
+        return if (street.isNotBlank()) Spot("near $street", false) else null
     }
 
-    /** (name or null, exact). Null overall when the service could not answer. */
-    private fun building(lat: Double, lon: Double): Pair<String?, Boolean>? {
+    /** Name or none, exact or not, kind. Null overall when the service could not answer. */
+    private fun building(lat: Double, lon: Double): Spot? {
         val query = "[out:json][timeout:25];(way(around:$SEARCH_M,$lat,$lon)[\"name\"][\"building\"];" +
             "way(around:$SEARCH_M,$lat,$lon)[\"name\"][\"amenity\"];);out geom tags;"
         val body = "data=" + URLEncoder.encode(query, "UTF-8")
@@ -135,18 +138,22 @@ object Lookups {
         val elements = JSONObject(text).optJSONArray("elements") ?: return null
         // An empty answer means the service was struggling, not that nothing is there.
         if (elements.length() == 0) return null
-        var near: Pair<Double, String>? = null
+        var near: Pair<Double, Spot>? = null
         for (i in 0 until elements.length()) {
             val el = elements.getJSONObject(i)
-            val name = el.optJSONObject("tags")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
+            val tags = el.optJSONObject("tags")
+            val name = tags?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
+            // The most telling of its tags: what is sold or served there before what the building is.
+            val tag = listOf("amenity", "shop", "leisure", "tourism", "healthcare", "building")
+                .firstOrNull { tags.optString(it).isNotBlank() }?.let { "$it=${tags.optString(it)}" }
             val geom = el.optJSONArray("geometry") ?: continue
             if (geom.length() < 3) continue
             val ring = (0 until geom.length()).map { geom.getJSONObject(it).let { p -> p.getDouble("lat") to p.getDouble("lon") } }
-            if (inside(lat, lon, ring)) return name to true
+            if (inside(lat, lon, ring)) return Spot(name, true, tag)
             val away = ring.minOf { Geo.metres(lat, lon, it.first, it.second) }
-            if (away <= NEAR_M && (near == null || away < near.first)) near = away to name
+            if (away <= NEAR_M && (near == null || away < near.first)) near = away to Spot(name, false, tag)
         }
-        return (near?.second) to false
+        return near?.second ?: Spot(null, false)
     }
 
     private fun street(lat: Double, lon: Double): String? {

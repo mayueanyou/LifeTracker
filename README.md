@@ -78,7 +78,9 @@ yourself a little better.
 - **Where your money goes.** Card purchases read from your bank's
   notifications, each matched to the place you were when you paid. Day and
   month totals at the top, a cost on each event, and your own items for
-  anything paid in cash.
+  anything paid in cash. Each purchase is filed under Food, Getting around,
+  Shopping, Bills or Other — guessed from the shop, the kind of place, or
+  the drive it was paid on; one tap puts it right for that shop for good.
 - **Where your phone time goes.** Screen time per day and per app, and for
   every stay and journey, which apps you were using and when.
 - **A month at a glance.** Tap the day's name for the month, with what each

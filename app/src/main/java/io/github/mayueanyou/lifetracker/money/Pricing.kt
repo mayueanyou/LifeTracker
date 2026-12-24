@@ -31,6 +31,10 @@ data class DayMoney(
     val total: Double?,
     val currency: String?,
     val mixed: Boolean,
+    /** Each charge's and typed item's category, by "p<payment id>" and "i<item id>". */
+    val categories: Map<String, Category> = emptyMap(),
+    /** What was counted, by category: it adds up to [total]. */
+    val byCategory: Map<Category, Double> = emptyMap(),
 ) {
     companion object { val NONE = DayMoney(emptyMap(), emptyList(), null, null, false) }
 }

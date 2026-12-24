@@ -19,7 +19,7 @@ class LookupLiveTest {
             val (lat, lon) = spot.split(",").map { it.trim().toDouble() }
             val started = System.currentTimeMillis()
             val found = Lookups.spotName(lat, lon)
-            "$lat,$lon -> ${found?.first} (exact=${found?.second}) in ${System.currentTimeMillis() - started} ms"
+            "$lat,$lon -> ${found?.name} (exact=${found?.exact}, ${found?.tag}) in ${System.currentTimeMillis() - started} ms"
         }
         File(System.getenv("LR_OUT") ?: "lookups-out.txt").writeText(out.joinToString("\n"))
     }

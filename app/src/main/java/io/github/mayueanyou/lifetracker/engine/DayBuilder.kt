@@ -5,6 +5,7 @@ import io.github.mayueanyou.lifetracker.data.LifeDb
 import io.github.mayueanyou.lifetracker.money.DayMoney
 import io.github.mayueanyou.lifetracker.money.Purchases
 import io.github.mayueanyou.lifetracker.money.Pricing
+import io.github.mayueanyou.lifetracker.money.Categories
 import io.github.mayueanyou.lifetracker.places.Places
 import io.github.mayueanyou.lifetracker.screentime.AppSession
 import io.github.mayueanyou.lifetracker.screentime.ScreenTimeStore
@@ -79,6 +80,7 @@ object DayBuilder {
             s.place = found?.name ?: "Unknown place"
             s.placeSource = found?.source
             s.exact = found?.exact == true
+            s.tag = found?.tag
             if (places.missing("spot", s.lat, s.lon)) missingBuildings += s.lat to s.lon
         }
         for (j in journeys) {
@@ -91,7 +93,8 @@ object DayBuilder {
 
         val moneyDao = LifeDb.get(context).money()
         val counted = Purchases.between(context, dayStart, dayEnd)
-        val money = Pricing.price(entries, counted.payments, moneyDao.items(dayStart, dayEnd), now, counted.also)
+        val money = Categories.file(Pricing.price(entries, counted.payments, moneyDao.items(dayStart, dayEnd), now, counted.also),
+            entries, Categories.chosen(context))
         // A shop the map cannot name is still named on the card -- but only by a
         // charge made inside the stay: one matched in the minutes after it may
         // be from the next shop you walked to.

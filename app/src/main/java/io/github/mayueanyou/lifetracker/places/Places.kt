@@ -23,7 +23,7 @@ import java.util.Locale
  */
 class Places internal constructor(private val own: List<PlaceRow>, private val looked: Map<String, LookupRow>) {
 
-    data class Name(val name: String, val source: String, val exact: Boolean)
+    data class Name(val name: String, val source: String, val exact: Boolean, val tag: String? = null)
 
     // Every lookup by kind, with the spot it was made for, so a name can be found by distance.
     private class Spot(val lat: Double, val lon: Double, val row: LookupRow)
@@ -58,7 +58,7 @@ class Places internal constructor(private val own: List<PlaceRow>, private val l
 
     fun stayName(lat: Double, lon: Double): Name? {
         ownPlace(lat, lon)?.let { return Name(it.name, "yours", true) }
-        building(lat, lon)?.name?.let { return Name(it, "osm", building(lat, lon)!!.exact) }
+        building(lat, lon)?.let { b -> b.name?.let { return Name(it, "osm", b.exact, b.tag) } }
         return null
     }
 

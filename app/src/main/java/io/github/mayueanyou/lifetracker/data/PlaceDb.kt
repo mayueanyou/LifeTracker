@@ -31,6 +31,8 @@ data class LookupRow(
     val name: String?,
     val exact: Boolean,
     val fetchedAt: Long,
+    /** What OpenStreetMap says the place is -- "amenity=cafe", "shop=supermarket" -- for filing what was bought there. */
+    val tag: String? = null,
 )
 
 @Dao

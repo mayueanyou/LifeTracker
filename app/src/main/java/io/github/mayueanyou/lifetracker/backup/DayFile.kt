@@ -73,12 +73,14 @@ object DayFile {
             purchases.put(JSONObject().put("t", p.time).put("app", p.app).put("package", p.pkg).put("title", p.title)
                 .put("text", p.text).put("amount", p.amount).putOpt("currency", p.currency).putOpt("merchant", p.merchant)
                 // Whether it read as a purchase, and your word on it -- "Not a purchase" survives a restore.
-                .put("kind", p.kind).put("verdict", p.verdict))
+                .put("kind", p.kind).put("verdict", p.verdict)
+                // Worked out, not read back: there for anyone reading the file.
+                .putOpt("category", record.money.categories["p${p.id}"]?.label))
         }
         val items = JSONArray()
         db.money().items(from, until).forEach { c ->
             items.put(JSONObject().put("at", c.at).put("amount", c.amount).put("currency", c.currency)
-                .putOpt("what", c.what).put("no_cost", c.cleared))
+                .putOpt("what", c.what).put("no_cost", c.cleared).putOpt("category", record.money.categories["i${c.id}"]?.label))
         }
         val screen = db.screenTime().day(day.toString())?.let { d ->
             JSONObject().put("total_ms", d.totalMillis).put("unlocks", d.unlocks).put("saved_at", d.savedAt)
@@ -175,7 +177,8 @@ object DayFile {
     /**
      * Your money decisions, so a restore -- onto a new phone, or into a newer
      * app -- does not ask again or count again what you already settled:
-     * which apps count, the rules you made, and whether names are looked up.
+     * which apps count, the rules you made, whether names are looked up, and
+     * the category you gave each shop.
      */
     suspend fun writeSettings(context: Context): String {
         val rules = JSONArray()
@@ -188,6 +191,7 @@ object DayFile {
             .put("money_asked", JSONArray(MoneyApps.asked(context).toList()))
             .put("rules", rules)
             .put("look_up_names", Lookups.allowed(context))
+            .put("categories", io.github.mayueanyou.lifetracker.money.Categories.toJson(context))
             .toString(1)
     }
 
@@ -212,6 +216,8 @@ object DayFile {
             }
         }
         if (json.has("look_up_names")) Lookups.setAllowed(context, json.getBoolean("look_up_names"))
+        // Your categories for shops: added where this phone has not chosen.
+        added += io.github.mayueanyou.lifetracker.money.Categories.merge(context, json.optJSONObject("categories"))
         return added
     }
 

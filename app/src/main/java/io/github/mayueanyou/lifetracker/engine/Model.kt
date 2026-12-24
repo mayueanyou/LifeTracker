@@ -18,6 +18,8 @@ data class Stay(
     var place: String? = null,
     var placeSource: String? = null,
     var exact: Boolean = false,
+    /** What OpenStreetMap says the place is ("amenity=cafe"), when its name came from there. */
+    var tag: String? = null,
 )
 
 /** Getting from one place to the next, by one means. [live] while still under way. */

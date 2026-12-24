@@ -1,6 +1,15 @@
 package io.github.mayueanyou.lifetracker.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
+import java.time.YearMonth
+import io.github.mayueanyou.lifetracker.money.Categories
+import io.github.mayueanyou.lifetracker.money.Category
+import io.github.mayueanyou.lifetracker.money.DayMoney
+import io.github.mayueanyou.lifetracker.money.Money
+import io.github.mayueanyou.lifetracker.money.MoneyApps
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,17 +69,24 @@ fun SummaryScreen() {
     var day by remember { mutableStateOf(LocalDate.now()) }
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DaySummary?>(null) }
+    var spending by remember { mutableStateOf<Spending?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
+    // A purchase read, or a category changed: added up again at once.
+    DisposableEffect(Unit) {
+        val stop = MoneyApps.watch(context) { refresh++ }
+        onDispose { stop() }
+    }
 
+    LaunchedEffect(day) { summary = null; spending = null }
     LaunchedEffect(day, refresh) {
-        summary = null
         while (true) {
-            summary = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 val zone = ZoneId.systemDefault()
                 val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
                 val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 val record = DayBuilder.build(context, day, zone)
-                DaySummary.of(record.entries, start, minOf(end, System.currentTimeMillis()))
+                summary = DaySummary.of(record.entries, start, minOf(end, System.currentTimeMillis()))
+                spending = Spending(day, record.money, Money.month(context, YearMonth.from(day), zone))
             }
             if (day != LocalDate.now()) break
             delay(60_000)      // today keeps adding up
@@ -81,14 +97,16 @@ fun SummaryScreen() {
         DayBar(day, onDay = { day = it })
         val s = summary
         if (s == null) return@Column
-        if (s.stays.isEmpty() && s.journeys.isEmpty()) {
+        val money = spending?.takeIf { it.hasAny }
+        if (s.stays.isEmpty() && s.journeys.isEmpty() && money == null) {
             Text("Nothing recorded on this day.", Modifier.padding(top = 24.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
         }
-        Totals(s)
+        if (s.stays.isNotEmpty() || s.journeys.isNotEmpty()) Totals(s)
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (money != null) item { SpendingCard(money) }
             if (s.stays.isNotEmpty()) {
                 item { Heading("STAYS", s.staysMs, STAY_COLOUR, null) }
                 items(s.stays) { ItemRow(it, s.staysMs, STAY_COLOUR) }
@@ -183,3 +201,87 @@ private fun ItemRow(item: DaySummary.Item, of: Long, colour: Color) {
 private fun spellMs(ms: Long) = if (ms < 30_000) "<1m" else spellMinutes((ms + 30_000) / 60_000)
 
 private fun km(metres: Double) = String.format(Locale.getDefault(), "%.1f km", metres / 1000)
+
+/** A day's money with the month it is in, both by category, and the day's purchases to list under each. */
+private class Spending(val day: LocalDate, money: DayMoney, val month: Money.Month) {
+    val dayTotal = money.total
+    val currency = money.currency ?: month.currency
+    val byDay = money.byCategory
+    val lines: List<Triple<Category, String, Pair<Long, Double>>> = buildList {
+        // What was counted, the way the day's total counts it.
+        money.perEntry.values.forEach { m ->
+            m.charges.filter { !m.cleared && !it.sameAsItem }.forEach { c ->
+                add(Triple(money.categories["p${c.payment.id}"] ?: Category.OTHER,
+                    Categories.shop(c.payment) ?: c.payment.app, c.payment.time to c.payment.amount))
+            }
+            m.items.forEach { i ->
+                add(Triple(money.categories["i${i.id}"] ?: Category.OTHER, i.what ?: "Typed cost", i.at to i.amount))
+            }
+        }
+        money.unplaced.filter { !it.sameAsItem }.forEach { c ->
+            add(Triple(money.categories["p${c.payment.id}"] ?: Category.OTHER,
+                Categories.shop(c.payment) ?: c.payment.app, c.payment.time to c.payment.amount))
+        }
+    }.sortedBy { it.third.first }
+    val hasAny = (dayTotal ?: 0.0) > 0 || (month.total ?: 0.0) > 0
+}
+
+/**
+ * Where the money went: the day and its month, side by side, in five
+ * categories. Tapping one lists the day's purchases in it -- each can be
+ * moved to another category from its stay.
+ */
+@Composable
+private fun SpendingCard(sp: Spending) {
+    var open by remember(sp.day) { mutableStateOf<Category?>(null) }
+    val monthName = sp.day.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("SPENDING", fontSize = 12.sp, letterSpacing = .5.sp, color = MONEY_GREEN, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text((sp.dayTotal?.let { Money.format(it, sp.currency) + " this day · " } ?: "") +
+                (sp.month.total?.let { Money.format(it, sp.currency) + " in $monthName" } ?: ""), fontSize = 12.sp, color = muted)
+        }
+        Spacer(Modifier.height(6.dp))
+        // The day's split -- or, on a day with none, the month's.
+        val bar = sp.byDay.ifEmpty { sp.month.byCategory }
+        val whole = bar.values.sum().takeIf { it > 0 }
+        if (whole != null) {
+            Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
+                Category.entries.forEach { c -> bar[c]?.let { v -> Box(Modifier.weight((v / whole).toFloat()).fillMaxHeight().background(Color(c.colour))) } }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Row {
+            Spacer(Modifier.weight(1f))
+            Text("Day", Modifier.width(84.dp), fontSize = 11.sp, color = muted, textAlign = TextAlign.End)
+            Text(monthName.take(3), Modifier.width(84.dp), fontSize = 11.sp, color = muted, textAlign = TextAlign.End)
+        }
+        Category.entries.filter { (sp.byDay[it] ?: 0.0) > 0 || (sp.month.byCategory[it] ?: 0.0) > 0 }
+            .sortedByDescending { sp.month.byCategory[it] ?: 0.0 }
+            .forEach { c ->
+                val dayAmount = sp.byDay[c]
+                Row(Modifier.fillMaxWidth().clickable(enabled = dayAmount != null) { open = if (open == c) null else c }
+                    .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(c.colour)))
+                    Spacer(Modifier.width(8.dp))
+                    Text("${c.icon} ${c.label}" + if (dayAmount != null) (if (open == c) "  ▴" else "  ▾") else "",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text(dayAmount?.let { Money.format(it, sp.currency) } ?: "—", Modifier.width(84.dp),
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+                    Text(sp.month.byCategory[c]?.let { Money.format(it, sp.currency) } ?: "—", Modifier.width(84.dp),
+                        color = muted, textAlign = TextAlign.End)
+                }
+                if (open == c) sp.lines.filter { it.first == c }.forEach { (_, name, at) ->
+                    Row(Modifier.padding(start = 18.dp, bottom = 4.dp)) {
+                        Text("${timeOfDay(at.first)}  $name", Modifier.weight(1f), fontSize = 13.sp, color = muted,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Money.format(at.second, sp.currency), fontSize = 13.sp, color = muted)
+                    }
+                }
+            }
+        Text("Tap a purchase's category in its stay to change it — for that shop from then on.",
+            fontSize = 11.sp, color = muted, modifier = Modifier.padding(top = 4.dp))
+    }
+}

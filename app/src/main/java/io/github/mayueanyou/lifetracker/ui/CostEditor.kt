@@ -1,6 +1,9 @@
 package io.github.mayueanyou.lifetracker.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import io.github.mayueanyou.lifetracker.money.Categories
+import io.github.mayueanyou.lifetracker.money.Category
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.layout.Column
@@ -75,7 +78,8 @@ private const val OWN_PLACE_RADIUS_M = 60.0
  * add one or say it cost nothing. Every change is saved at once.
  */
 @Composable
-fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, onChanged: () -> Unit, onDismiss: () -> Unit) {
+fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categories: Map<String, Category>,
+               onChanged: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { LifeDb.get(context).money() }
@@ -227,8 +231,15 @@ fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, onCha
                         Text("“" + listOf(p.title, p.text).filter { it.isNotBlank() }.joinToString(" — ") + "” · " +
                             MoneyApps.name(p.pkg, p.app), fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { notPurchase = p }, contentPadding = PaddingValues(0.dp)) {
-                            Text("Not a purchase", fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // What it was for: a guess from the shop or the place, one tap to put right -- for this shop from now on.
+                            CategoryChip(categories["p${p.id}"]) { picked ->
+                                change { Categories.choose(context, Categories.keyFor(p), picked) }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { notPurchase = p }, contentPadding = PaddingValues(0.dp)) {
+                                Text("Not a purchase", fontSize = 12.sp)
+                            }
                         }
                     }
                 }
@@ -260,6 +271,10 @@ fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, onCha
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(item.what ?: "Item", Modifier.weight(1f), fontSize = 15.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            CategoryChip(categories["i${item.id}"]) { picked ->
+                                change { Categories.choose(context, Categories.keyFor(item), picked) }
+                            }
+                            Spacer(Modifier.width(6.dp))
                             Text(Money.format(item.amount, item.currency), fontSize = 15.sp)
                             TextButton(onClick = { change { dao.deleteItem(item.id) } }) { Text("✕") }
                         }
