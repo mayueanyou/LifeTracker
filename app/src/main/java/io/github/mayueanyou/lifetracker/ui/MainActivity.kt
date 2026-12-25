@@ -61,6 +61,7 @@ import io.github.mayueanyou.lifetracker.screentime.AppTime
 import io.github.mayueanyou.lifetracker.screentime.DayScreenTime
 import io.github.mayueanyou.lifetracker.screentime.ScreenTimeStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -91,11 +92,32 @@ class MainActivity : ComponentActivity() {
 
 private val Accent = Color(0xFF4F46E5)
 
+/** Away longer than this, and the app comes back on today. */
+private const val AWAY_MS = 30 * 60_000L
+
 /** Record, Summary, Screen time, and Settings -- where everything that needs setting up lives. */
 @Composable
 private fun Home() {
     val context = LocalContext.current
     var tab by remember { mutableStateOf(0) }
+    // One day for Record, Summary and Screen time: picked on one, shown on all. The app
+    // opens on today -- and comes back to it after half an hour away, as if opened anew,
+    // or at midnight when today was the day being looked at.
+    var day by remember { mutableStateOf(LocalDate.now()) }
+    var leftAt by remember { mutableStateOf(0L) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { leftAt = System.currentTimeMillis() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        val away = leftAt > 0 && System.currentTimeMillis() - leftAt > AWAY_MS
+        if (away) day = LocalDate.now()
+    }
+    // Looking at today when midnight passes: the new today.
+    LaunchedEffect(day) {
+        if (day != LocalDate.now()) return@LaunchedEffect
+        while (true) {
+            delay(60_000)
+            if (LocalDate.now() != day) { day = LocalDate.now(); break }
+        }
+    }
     // The tour, once, on the first open -- and from Settings whenever asked for.
     var tour by remember { mutableStateOf(!Intro.seen(context)) }
     // The setup guide, until everything the app needs is allowed -- and again if any of it is taken away.
@@ -114,9 +136,9 @@ private fun Home() {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(Modifier.weight(1f)) {
             when (tab) {
-                0 -> RecordScreen(onOpenSettings = { if (Setup.needed(context)) setup = true else tab = 3 })
-                1 -> SummaryScreen()
-                2 -> ScreenTimeScreen()
+                0 -> RecordScreen(day, { day = it }, onOpenSettings = { if (Setup.needed(context)) setup = true else tab = 3 })
+                1 -> SummaryScreen(day, { day = it })
+                2 -> ScreenTimeScreen(day, { day = it })
                 else -> SettingsScreen(onTour = { tour = true })
             }
         }
@@ -135,11 +157,10 @@ private fun Home() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ScreenTimeScreen() {
+private fun ScreenTimeScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
     val context = LocalContext.current
     val store = remember { ScreenTimeStore(context) }
     var hasAccess by remember { mutableStateOf(store.hasAccess()) }
-    var day by remember { mutableStateOf(LocalDate.now()) }
     var refresh by remember { mutableStateOf(0) }
 
     // Coming back from Settings, or back to the app later: look again.
@@ -158,7 +179,7 @@ private fun ScreenTimeScreen() {
                 AccessCard()
                 return@Column
             }
-            DayBar(day, onDay = { day = it })
+            DayBar(day, onDay = onDay)
             Summary(data)
             Spacer(Modifier.height(8.dp))
             val apps = data?.apps.orEmpty()

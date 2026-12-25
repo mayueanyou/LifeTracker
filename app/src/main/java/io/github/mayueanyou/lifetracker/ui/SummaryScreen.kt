@@ -64,9 +64,8 @@ private val JOURNEY_COLOUR = Color(0xFF0EA5E9)
  * and how long travelling, by each way of getting about.
  */
 @Composable
-fun SummaryScreen() {
+fun SummaryScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
     val context = LocalContext.current
-    var day by remember { mutableStateOf(LocalDate.now()) }
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DaySummary?>(null) }
     var spending by remember { mutableStateOf<Spending?>(null) }
@@ -94,7 +93,7 @@ fun SummaryScreen() {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        DayBar(day, onDay = { day = it })
+        DayBar(day, onDay = onDay)
         val s = summary
         if (s == null) return@Column
         val money = spending?.takeIf { it.hasAny }

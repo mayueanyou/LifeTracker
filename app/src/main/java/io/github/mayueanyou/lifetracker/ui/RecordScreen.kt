@@ -98,9 +98,8 @@ private val ORANGE = Color(0xFFF97316)
  * on the other.
  */
 @Composable
-fun RecordScreen(onOpenSettings: () -> Unit) {
+fun RecordScreen(day: LocalDate, onDay: (LocalDate) -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
-    var day by remember { mutableStateOf(LocalDate.now()) }
     var record by remember { mutableStateOf<DayRecord?>(null) }
     var selected by remember { mutableStateOf<Int?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -155,8 +154,8 @@ fun RecordScreen(onOpenSettings: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        MonthBar(day, month, record?.takeIf { it.day == day }?.money, onDay = { day = it })
-        DayHeader(day, record, onDay = { day = it }, onLocate = {
+        MonthBar(day, month, record?.takeIf { it.day == day }?.money, onDay = onDay)
+        DayHeader(day, record, onDay = onDay, onLocate = {
             scope.launch {
                 val fix = currentPosition(context) ?: lastEver
                 if (fix == null) {
