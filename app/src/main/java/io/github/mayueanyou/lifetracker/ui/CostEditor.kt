@@ -1,5 +1,6 @@
 package io.github.mayueanyou.lifetracker.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
 import io.github.mayueanyou.lifetracker.money.Categories
@@ -75,7 +76,7 @@ private const val OWN_PLACE_RADIUS_M = 60.0
 /**
  * What a stay or journey cost, opened by tapping it: the bank's charges (read
  * from its notifications, not editable), the items you typed, and a way to
- * add one or say it cost nothing. Every change is saved at once.
+ * add one; a charge that was no purchase is marked so. Every change is saved at once.
  */
 @Composable
 fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categories: Map<String, Category>,
@@ -188,19 +189,35 @@ fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categ
                 val apps = byApp(screen)
                 if (apps.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    Label("ON YOUR PHONE · " + spellMinutes(screen.sumOf { it.millis } / 60_000).let { if (it == "0m") "under a minute" else it })
+                    // Folded to one line -- the total and the top apps -- until tapped open.
+                    var openApps by remember { mutableStateOf(false) }
                     var showAll by remember { mutableStateOf(false) }
-                    (if (showAll) apps else apps.take(6)).forEach { (label, millis) ->
-                        val times = screen.filter { it.label == label }.filter { it.millis >= 60_000 }
-                        Line(
-                            left = label,
-                            sub = times.take(3).joinToString(", ") { "${timeOfDay(it.start)}–${timeOfDay(it.end)}" } +
-                                if (times.size > 3) " +${times.size - 3} more" else "",
-                            right = if (millis < 60_000) "<1m" else spellMinutes(millis / 60_000),
-                            struck = false,
-                        )
+                    val total = spellMinutes(screen.sumOf { it.millis } / 60_000).let { if (it == "0m") "under a minute" else it }
+                    Row(Modifier.fillMaxWidth().clickable { openApps = !openApps }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Label("ON YOUR PHONE · $total")
+                            if (!openApps) Text(apps.take(3).joinToString(", ") { (label, millis) ->
+                                    "$label " + if (millis < 60_000) "<1m" else spellMinutes(millis / 60_000)
+                                } + if (apps.size > 3) " +${apps.size - 3}" else "",
+                                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(if (openApps) "▴" else "▾", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (apps.size > 6 && !showAll) TextButton(onClick = { showAll = true }) { Text("All ${apps.size} apps") }
+                    if (openApps) {
+                        (if (showAll) apps else apps.take(6)).forEach { (label, millis) ->
+                            val times = screen.filter { it.label == label }.filter { it.millis >= 60_000 }
+                            Line(
+                                left = label,
+                                sub = times.take(3).joinToString(", ") { "${timeOfDay(it.start)}–${timeOfDay(it.end)}" } +
+                                    if (times.size > 3) " +${times.size - 3} more" else "",
+                                right = if (millis < 60_000) "<1m" else spellMinutes(millis / 60_000),
+                                struck = false,
+                            )
+                        }
+                        if (apps.size > 6 && !showAll) TextButton(onClick = { showAll = true }) { Text("All ${apps.size} apps") }
+                    }
                 }
 
                 val charges = money?.charges.orEmpty()
@@ -305,12 +322,11 @@ fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categ
                 Spacer(Modifier.height(4.dp))
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = {
-                        change {
-                            if (cleared) dao.deleteCleared(entry.start, entry.end)
-                            else dao.insertItem(CostItemRow(at = mid, amount = 0.0, currency = currency, what = null, cleared = true))
-                        }
-                    }) { Text(if (cleared) "Count the bank again" else "No cost") }
+                    // "No cost" is gone -- "Not a purchase" on a charge says it better. One marked so
+                    // before can still be undone.
+                    if (cleared) OutlinedButton(onClick = { change { dao.deleteCleared(entry.start, entry.end) } }) {
+                        Text("Count the bank again")
+                    }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("Done") }
                 }
