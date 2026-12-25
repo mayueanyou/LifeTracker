@@ -18,6 +18,15 @@ data class AppSession(val packageName: String, val label: String, val start: Lon
 }
 
 /** A day's screen time: the total, the apps behind it, how often the phone was unlocked, and when each app was used. */
+/** A month's screen time: the total, unlocks, each app's time, and the days with any record. */
+data class MonthScreenTime(
+    val month: java.time.YearMonth,
+    val totalMillis: Long,
+    val unlocks: Int,
+    val apps: List<AppTime>,
+    val daysRecorded: Int,
+)
+
 data class DayScreenTime(
     val day: LocalDate,
     val totalMillis: Long,

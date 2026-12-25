@@ -82,7 +82,7 @@ yourself a little better.
   Shopping, Bills or Other — guessed from the shop, the kind of place, or
   the drive it was paid on; one tap puts it right for that shop for good.
   The Money tab shows the day or the month as a ring chart of its categories.
-- **Where your phone time goes.** Screen time per day and per app, and for
+- **Where your phone time goes.** Screen time per day, per month and per app, and for
   every stay and journey, which apps you were using and when.
 - **A month at a glance.** Tap the day's name for the month, with what each
   day cost.

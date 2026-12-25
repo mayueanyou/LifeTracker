@@ -33,6 +33,22 @@ class ScreenTimeStore(context: Context) {
         return saved(day)
     }
 
+    /**
+     * A month added up, up to today: each app's time over every day it was
+     * used, all unlocks, and how many days hold any record -- what a daily
+     * average is taken over, so days before the app was installed do not
+     * pull it down.
+     */
+    suspend fun month(month: java.time.YearMonth): MonthScreenTime {
+        val today = LocalDate.now()
+        val days = (1..month.lengthOfMonth()).map { month.atDay(it) }.filter { it <= today }.mapNotNull { day(it) }
+        val apps = days.flatMap { it.apps }.groupBy { it.packageName }
+            .map { (pkg, list) -> AppTime(pkg, list.last().label, list.sumOf { it.millis }) }
+            .sortedByDescending { it.millis }
+        return MonthScreenTime(month, days.sumOf { it.totalMillis }, days.sumOf { it.unlocks },
+            apps, days.count { it.totalMillis > 0 })
+    }
+
     /** Re-read the most recent days and save them. Run in the background. */
     suspend fun snapshot(days: Int = SNAPSHOT_DAYS) {
         if (!reader.hasAccess()) return

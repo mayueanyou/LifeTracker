@@ -33,6 +33,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import io.github.mayueanyou.lifetracker.screentime.MonthScreenTime
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
@@ -177,8 +181,13 @@ private fun ScreenTimeScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
         refresh++
     }
 
+    // The day, or the month it is in -- as on Money.
+    var month by rememberSaveable { mutableStateOf(false) }
     val data by produceState<DayScreenTime?>(null, day, hasAccess, refresh) {
         value = withContext(Dispatchers.IO) { store.day(day) }
+    }
+    val monthData by produceState<MonthScreenTime?>(null, java.time.YearMonth.from(day), hasAccess, refresh, month) {
+        if (month) value = withContext(Dispatchers.IO) { store.month(java.time.YearMonth.from(day)) }
     }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Life Tracker") }) }) { padding ->
@@ -188,12 +197,21 @@ private fun ScreenTimeScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
                 return@Column
             }
             DayBar(day, onDay = onDay)
-            Summary(data)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(selected = !month, onClick = { month = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) {
+                    Text("This day")
+                }
+                SegmentedButton(selected = month, onClick = { month = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) {
+                    Text(day.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()))
+                }
+            }
+            val shown = if (month) monthData else null
+            if (month) MonthSummary(shown) else Summary(data)
             Spacer(Modifier.height(8.dp))
-            val apps = data?.apps.orEmpty()
-            if (data != null && apps.isEmpty()) {
-                Text("No screen time recorded for this day.", Modifier.padding(top = 24.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val apps = if (month) shown?.apps.orEmpty() else data?.apps.orEmpty()
+            if ((if (month) shown != null else data != null) && apps.isEmpty()) {
+                Text(if (month) "No screen time recorded this month." else "No screen time recorded for this day.",
+                    Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val longest = apps.maxOfOrNull { it.millis } ?: 1L
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -243,9 +261,23 @@ private fun Summary(data: DayScreenTime?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (data == null) "—" else spell(data.totalMillis), fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            if (data == null) "" else "${data.unlocks} unlock${if (data.unlocks == 1) "" else "s"} · ${data.apps.size} apps",
+            if (data == null) "" else "${data.unlocks} unlock${if (data.unlocks == 1) "" else "s"} · ${data.apps.size} app${if (data.apps.size == 1) "" else "s"}",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** A month: its total, the average over the days recorded, unlocks and apps. */
+@Composable
+private fun MonthSummary(data: MonthScreenTime?) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (data == null) "—" else spell(data.totalMillis), fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+        if (data != null && data.daysRecorded > 0) {
+            Text("about ${spell(data.totalMillis / data.daysRecorded)} a day, over ${data.daysRecorded} day" +
+                if (data.daysRecorded == 1) "" else "s", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${data.unlocks} unlock${if (data.unlocks == 1) "" else "s"} · ${data.apps.size} app${if (data.apps.size == 1) "" else "s"}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
