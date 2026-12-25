@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -190,21 +192,15 @@ private fun ScreenTimeScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
         if (month) value = withContext(Dispatchers.IO) { store.month(java.time.YearMonth.from(day)) }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Life Tracker") }) }) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
+    // No title bar: the day sits where it does on Time and Money.
+    run {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
             if (!hasAccess) {
                 AccessCard()
                 return@Column
             }
-            DayBar(day, onDay = onDay)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(selected = !month, onClick = { month = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) {
-                    Text("This day")
-                }
-                SegmentedButton(selected = month, onClick = { month = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) {
-                    Text(day.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()))
-                }
-            }
+            DayBar(day, onDay = onDay, figures = ::screenFigures)
+            DayOrMonth(month) { month = it }
             val shown = if (month) monthData else null
             if (month) MonthSummary(shown) else Summary(data)
             Spacer(Modifier.height(8.dp))
@@ -241,8 +237,12 @@ private fun AccessCard() {
 }
 
 @Composable
-internal fun DayBar(day: LocalDate, onDay: (LocalDate) -> Unit) {
+internal fun DayBar(day: LocalDate, onDay: (LocalDate) -> Unit,
+                    figures: (suspend (android.content.Context, java.time.YearMonth) -> CalendarFigures)? = null) {
     val today = LocalDate.now()
+    // Tapping the day's name opens the month, each day with this tab's figure -- as on Record.
+    var picking by remember { mutableStateOf(false) }
+    if (picking && figures != null) MonthCalendar(day, onPick = { picking = false; onDay(it) }, onDismiss = { picking = false }, figures = figures)
     val name = when (day) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
@@ -250,8 +250,9 @@ internal fun DayBar(day: LocalDate, onDay: (LocalDate) -> Unit) {
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { onDay(day.minusDays(1)) }) { Text("‹", fontSize = 24.sp) }
-        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(name + if (figures != null) " ▾" else "",
+            Modifier.weight(1f).then(if (figures != null) Modifier.clickable { picking = true } else Modifier),
+            style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         TextButton(onClick = { onDay(day.plusDays(1)) }, enabled = day < today) { Text("›", fontSize = 24.sp) }
     }
 }
@@ -321,4 +322,14 @@ private fun spell(millis: Long): String {
         m == 0L -> "${h}h"
         else -> "${h}h ${m}m"
     }
+}
+
+/** Each day's screen time, for the calendar on the Screen tab. */
+private suspend fun screenFigures(context: android.content.Context, month: java.time.YearMonth): CalendarFigures {
+    val store = ScreenTimeStore(context)
+    val today = LocalDate.now()
+    val byDay = (1..month.lengthOfMonth()).map { month.atDay(it) }.filter { it <= today }
+        .mapNotNull { d -> store.day(d)?.takeIf { it.totalMillis >= 60_000 }?.let { d to it.totalMillis } }.toMap()
+    return CalendarFigures(byDay.mapValues { spell(it.value) }, byDay.values.sum().takeIf { it > 0 }?.let { spell(it) },
+        Color(0xFF6366F1))
 }

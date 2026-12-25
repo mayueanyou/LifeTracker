@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.mayueanyou.lifetracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 50
-        versionName = "0.16.2"
+        versionCode = 51
+        versionName = "0.17.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

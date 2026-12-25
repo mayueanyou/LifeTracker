@@ -100,15 +100,8 @@ fun MoneyScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        DayBar(day, onDay = onDay)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            SegmentedButton(selected = !month, onClick = { month = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) {
-                Text("This day")
-            }
-            SegmentedButton(selected = month, onClick = { month = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) {
-                Text(day.month.getDisplayName(TextStyle.FULL, Locale.getDefault()))
-            }
-        }
+        DayBar(day, onDay = onDay, figures = ::moneyFigures)
+        DayOrMonth(month) { month = it }
         val d = data ?: return@Column
         val by = if (month) d.month.byCategory else d.dayBy
         val total = if (month) d.month.total else d.dayTotal
@@ -122,7 +115,8 @@ fun MoneyScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-                    Ring(by, picked, onPick = { picked = if (picked == it) null else it })
+                    RingChart(Category.entries.mapNotNull { c -> by[c]?.let { Slice(c, c.color(), it) } }, picked,
+                        onPick = { picked = if (picked == it) null else it })
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val shown = picked?.let { by[it] } ?: total
                         Text(Money.format(shown, d.currency), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
@@ -153,52 +147,6 @@ fun MoneyScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
                     "tap its category in its stay — that shop goes there from then on.",
                     fontSize = 12.sp, color = muted, modifier = Modifier.padding(top = 12.dp, bottom = 24.dp))
             }
-        }
-    }
-}
-
-/**
- * The share of each category as a ring, in the categories' own order --
- * the order their colours were checked in -- with a hairline of surface
- * between slices. The one picked stands out; a tap on a slice picks it.
- */
-@Composable
-private fun Ring(by: Map<Category, Double>, picked: Category?, onPick: (Category) -> Unit) {
-    val slices = Category.entries.mapNotNull { c -> by[c]?.takeIf { it > 0 }?.let { c to it } }
-    val total = slices.sumOf { it.second }
-    val colours = slices.map { it.first.color() }
-    Canvas(Modifier.size(220.dp).pointerInput(slices) {
-        detectTapGestures { at ->
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val r = hypot(at.x - cx, at.y - cy)
-            if (r < size.width * 0.25f || r > size.width * 0.52f) return@detectTapGestures
-            // Clockwise from twelve o'clock, as the slices are drawn.
-            val deg = ((Math.toDegrees(atan2((at.y - cy).toDouble(), (at.x - cx).toDouble())) + 90 + 360) % 360)
-            var from = 0.0
-            for ((c, v) in slices) {
-                val sweep = v / total * 360
-                if (deg < from + sweep) { onPick(c); return@detectTapGestures }
-                from += sweep
-            }
-        }
-    }) {
-        val thick = 30.dp.toPx()
-        val ringR = size.minDimension / 2 - thick / 2 - 6.dp.toPx()
-        // A 2 dp gap of surface between slices, as an angle at the ring's middle.
-        val gapDeg = if (slices.size > 1) (2.dp.toPx() / (2 * PI * ringR) * 360).toFloat() else 0f
-        var start = -90f
-        slices.forEachIndexed { i, (c, v) ->
-            val sweep = (v / total * 360).toFloat()
-            val on = picked == null || picked == c
-            val w = if (picked == c) thick + 10.dp.toPx() else thick
-            drawArc(
-                color = colours[i].copy(alpha = if (on) 1f else 0.3f),
-                startAngle = start + gapDeg / 2, sweepAngle = (sweep - gapDeg).coerceAtLeast(0.5f), useCenter = false,
-                topLeft = Offset(size.width / 2 - ringR, size.height / 2 - ringR), size = Size(ringR * 2, ringR * 2),
-                style = Stroke(width = w),
-            )
-            start += sweep
         }
     }
 }

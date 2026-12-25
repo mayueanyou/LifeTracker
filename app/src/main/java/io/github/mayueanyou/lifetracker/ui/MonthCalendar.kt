@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,17 +41,30 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/** What a calendar writes under each day, and over the month: money, journey time, screen time. */
+class CalendarFigures(val byDay: Map<LocalDate, String>, val total: String?, val color: Color)
+
+/** What each day cost -- whole units once it is in the hundreds: there is no room for cents. */
+suspend fun moneyFigures(context: android.content.Context, month: YearMonth): CalendarFigures {
+    val m = Money.month(context, month)
+    return CalendarFigures(
+        m.byDay.mapValues { (_, v) -> if (v >= 100) Money.format(v, m.currency).substringBefore(".") else Money.format(v, m.currency) },
+        m.total?.let { Money.format(it, m.currency) }, MONEY_GREEN)
+}
+
 /**
  * A month at a glance, opened by tapping the day's name: pick any day instead
- * of stepping back one at a time, each with what it cost.
+ * of stepping back one at a time, each with its figure -- what it cost, by
+ * default, or whatever the tab it is opened from counts.
  */
 @Composable
-fun MonthCalendar(shown: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+fun MonthCalendar(shown: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit,
+                  figures: suspend (android.content.Context, YearMonth) -> CalendarFigures = ::moneyFigures) {
     val context = LocalContext.current
     val today = LocalDate.now()
     var month by remember { mutableStateOf(YearMonth.from(shown)) }
-    val spent by produceState<Money.Month?>(null, month) {
-        value = withContext(Dispatchers.IO) { Money.month(context, month) }
+    val spent by produceState<CalendarFigures?>(null, month) {
+        value = withContext(Dispatchers.IO) { figures(context, month) }
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -61,9 +75,7 @@ fun MonthCalendar(shown: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        spent?.total?.let {
-                            Text(Money.format(it, spent?.currency), fontSize = 13.sp, color = MONEY_GREEN)
-                        }
+                        spent?.total?.let { Text(it, fontSize = 13.sp, color = spent!!.color) }
                     }
                     TextButton(onClick = { month = month.plusMonths(1) }, enabled = month < YearMonth.from(today)) {
                         Text("›", fontSize = 22.sp)
@@ -84,7 +96,7 @@ fun MonthCalendar(shown: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -
                         for (i in 0 until 7) {
                             val date = week.getOrNull(i)
                             Box(Modifier.weight(1f).aspectRatio(0.9f)) {
-                                if (date != null) DayCell(date, today, shown, spent?.byDay?.get(date), spent?.currency) {
+                                if (date != null) DayCell(date, today, shown, spent?.byDay?.get(date), spent?.color ?: MONEY_GREEN) {
                                     onPick(date)
                                 }
                             }
@@ -98,7 +110,7 @@ fun MonthCalendar(shown: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -
 }
 
 @Composable
-private fun DayCell(date: LocalDate, today: LocalDate, shown: LocalDate, spent: Double?, currency: String?, onPick: () -> Unit) {
+private fun DayCell(date: LocalDate, today: LocalDate, shown: LocalDate, figure: String?, color: Color, onPick: () -> Unit) {
     val future = date > today
     val selected = date == shown
     val colors = MaterialTheme.colorScheme
@@ -114,12 +126,9 @@ private fun DayCell(date: LocalDate, today: LocalDate, shown: LocalDate, spent: 
         verticalArrangement = Arrangement.Center,
     ) {
         Text("${date.dayOfMonth}", fontSize = 14.sp, lineHeight = 16.sp, color = if (selected) colors.onPrimary else colors.onSurface)
-        if (spent != null) {
-            // Whole units once it is in the hundreds: there is no room for cents.
-            Text(if (spent >= 100) Money.format(spent, currency).substringBefore(".")
-                 else Money.format(spent, currency),
-                fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
-                color = if (selected) colors.onPrimary else MONEY_GREEN)
+        if (figure != null) {
+            Text(figure, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1,
+                color = if (selected) colors.onPrimary else color)
         }
     }
 }
