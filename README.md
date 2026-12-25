@@ -73,14 +73,15 @@ yourself a little better.
 - **Your day as a map and a timeline.** Every place you stayed and every
   journey between them — driving, walking or cycling — worked out from your
   phone's positions and drawn on a map, with a calendar-style timeline below.
-- **Where your time goes.** A summary of each day: hours at each place, every
+- **Where your time goes.** The Time tab adds up each day: hours at each place, every
   visit added up, and time spent driving, walking and cycling, with distances.
 - **Where your money goes.** Card purchases read from your bank's
   notifications, each matched to the place you were when you paid. Day and
   month totals at the top, a cost on each event, and your own items for
-  anything paid in cash. Each purchase is filed under Food, Getting around,
+  anything paid in cash. Each purchase is filed under Food, Transport,
   Shopping, Bills or Other — guessed from the shop, the kind of place, or
   the drive it was paid on; one tap puts it right for that shop for good.
+  The Money tab shows the day or the month as a ring chart of its categories.
 - **Where your phone time goes.** Screen time per day and per app, and for
   every stay and journey, which apps you were using and when.
 - **A month at a glance.** Tap the day's name for the month, with what each

@@ -4,20 +4,34 @@ import android.content.Context
 import org.json.JSONObject
 import java.util.Locale
 
-/** Five kinds of spending, coarse enough to tell apart at a glance. */
-enum class Category(val label: String, val icon: String, val colour: Long) {
-    FOOD("Food", "🍽", 0xFFF59E0B),
-    GETTING_AROUND("Getting around", "🚗", 0xFF0EA5E9),
-    SHOPPING("Shopping", "🛍", 0xFFEC4899),
-    BILLS("Bills", "🧾", 0xFF8B5CF6),
-    OTHER("Other", "•", 0xFF94A3B8),
+/**
+ * Five kinds of spending, coarse enough to tell apart at a glance. Colours
+ * from the validated categorical palette, in ring order as the pie draws
+ * them -- each touches only neighbours it was checked against, in light and
+ * dark; Other is a neutral grey. Every slice also carries its name.
+ */
+enum class Category(val label: String, val icon: String, val light: Long, val dark: Long) {
+    FOOD("Food", "🍽", 0xFFEB6834, 0xFFD95926),
+    TRANSPORT("Transport", "🚗", 0xFF2A78D6, 0xFF3987E5),
+    SHOPPING("Shopping", "🛍", 0xFF1BAF7A, 0xFF199E70),
+    BILLS("Bills", "🧾", 0xFF4A3AA7, 0xFF9085E9),
+    OTHER("Other", "•", 0xFF8B8F97, 0xFF6B7079);
+
+    companion object {
+        /** A stored name, including one from before a rename ("Getting around" is Transport now). */
+        fun named(name: String?): Category? = when (name) {
+            "GETTING_AROUND" -> TRANSPORT
+            null -> null
+            else -> entries.firstOrNull { it.name == name }
+        }
+    }
 }
 
 /**
  * What a purchase was for, worked out in this order:
  *
  * 1. your own choice for that shop -- one tap, and it sticks;
- * 2. Getting around, when it was paid on a drive or a walk between places;
+ * 2. Transport, when it was paid on a drive or a walk between places;
  * 3. the shop's name: a list of common ones -- Starbucks, Shell, Netflix;
  * 4. the place you were at: what OpenStreetMap says it is (a café, a fuel
  *    station), or failing that what its name says ("… Coffee", "… Market");
@@ -35,7 +49,7 @@ object Categories {
             "dropbox|openai|chatgpt|anthropic|verizon|at&t|att\\b|t-?mobile|mint mobile|comcast|xfinity|spectrum|" +
             "cox comm|internet|electric|energy|utilit|water dept|pg&e|con ?ed|duke energy|national grid|insurance|" +
             "geico|state farm|progressive|allstate|rent\\b|mortgage|planet fitness|gym|membership|subscription",
-        Category.GETTING_AROUND to "shell|chevron|exxon|mobil|\\bbp\\b|arco|texaco|sunoco|citgo|valero|marathon|" +
+        Category.TRANSPORT to "shell|chevron|exxon|mobil|\\bbp\\b|arco|texaco|sunoco|citgo|valero|marathon|" +
             "speedway|circle k|76\\b|gas|fuel|petrol|parking|paybyphone|parkmobile|spothero|park ?whiz|garage|toll|" +
             "e-?z ?pass|fastrak|sunpass|\\buber\\b|lyft|taxi|\\bcab\\b|metro|transit|\\bmta\\b|bart|clipper|orca|" +
             "amtrak|greyhound|car ?wash|jiffy lube|autozone|supercharger|chargepoint|evgo",
@@ -70,7 +84,7 @@ object Categories {
         val value = tag.substringAfter('=', "")
         return when {
             value in FOOD_TAGS -> Category.FOOD
-            value in AROUND_TAGS || key == "public_transport" || key == "railway" -> Category.GETTING_AROUND
+            value in AROUND_TAGS || key == "public_transport" || key == "railway" -> Category.TRANSPORT
             key == "shop" || value == "pharmacy" || value == "marketplace" || value == "mall" -> Category.SHOPPING
             else -> null
         }
@@ -79,7 +93,7 @@ object Categories {
     /** The category to file a purchase under -- see the order above. [key] is what your choice is kept by. */
     fun of(chosen: Map<String, Category>, key: String?, name: String?, onTrip: Boolean, placeTag: String?, placeName: String?): Category =
         key?.let { chosen[it] }
-            ?: (if (onTrip) Category.GETTING_AROUND else null)
+            ?: (if (onTrip) Category.TRANSPORT else null)
             ?: byName(name)
             ?: byTag(placeTag)
             ?: byName(placeName)
@@ -94,7 +108,7 @@ object Categories {
     fun chosen(context: Context): Map<String, Category> {
         val json = runCatching { JSONObject(prefs(context).getString(KEY, "{}")!!) }.getOrNull() ?: return emptyMap()
         return json.keys().asSequence().mapNotNull { k ->
-            runCatching { Category.valueOf(json.getString(k)) }.getOrNull()?.let { k to it }
+            Category.named(json.optString(k))?.let { k to it }
         }.toMap()
     }
 
@@ -111,7 +125,7 @@ object Categories {
         var added = 0
         json.keys().forEach { k ->
             if (k in mine) return@forEach
-            runCatching { Category.valueOf(json.getString(k)) }.getOrNull()?.let { mine[k] = it; added++ }
+            Category.named(json.optString(k))?.let { mine[k] = it; added++ }
         }
         if (added > 0) save(context, mine)
         return added

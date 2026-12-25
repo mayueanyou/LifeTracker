@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,16 +96,17 @@ private val Accent = Color(0xFF4F46E5)
 /** Away longer than this, and the app comes back on today. */
 private const val AWAY_MS = 30 * 60_000L
 
-/** Record, Summary, Screen time, and Settings -- where everything that needs setting up lives. */
+/** Record, Time, Money, Screen time, and Settings -- where everything that needs setting up lives. */
 @Composable
 private fun Home() {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
-    // One day for Record, Summary and Screen time: picked on one, shown on all. The app
+    // Kept when Android rebuilds the screen -- dark mode switched, the phone turned.
+    var tab by rememberSaveable { mutableStateOf(0) }
+    // One day for Record, Time, Money and Screen time: picked on one, shown on all. The app
     // opens on today -- and comes back to it after half an hour away, as if opened anew,
     // or at midnight when today was the day being looked at.
-    var day by remember { mutableStateOf(LocalDate.now()) }
-    var leftAt by remember { mutableStateOf(0L) }
+    var day by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    var leftAt by rememberSaveable { mutableStateOf(0L) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { leftAt = System.currentTimeMillis() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         val away = leftAt > 0 && System.currentTimeMillis() - leftAt > AWAY_MS
@@ -133,12 +135,15 @@ private fun Home() {
         }
         return
     }
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // A Surface, so text with no colour of its own takes the theme's -- white on dark, not black.
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             when (tab) {
-                0 -> RecordScreen(day, { day = it }, onOpenSettings = { if (Setup.needed(context)) setup = true else tab = 3 })
-                1 -> SummaryScreen(day, { day = it })
-                2 -> ScreenTimeScreen(day, { day = it })
+                0 -> RecordScreen(day, { day = it }, onOpenSettings = { if (Setup.needed(context)) setup = true else tab = 4 })
+                1 -> TimeScreen(day, { day = it })
+                2 -> MoneyScreen(day, { day = it })
+                3 -> ScreenTimeScreen(day, { day = it })
                 else -> SettingsScreen(onTour = { tour = true })
             }
         }
@@ -146,12 +151,15 @@ private fun Home() {
             NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
                 icon = { Text("🗺", fontSize = 20.sp) }, label = { Text("Record") })
             NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
-                icon = { Text("📊", fontSize = 20.sp) }, label = { Text("Summary") })
+                icon = { Text("🕒", fontSize = 20.sp) }, label = { Text("Time") })
             NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
-                icon = { Text("⏱", fontSize = 20.sp) }, label = { Text("Screen time") })
+                icon = { Text("💰", fontSize = 20.sp) }, label = { Text("Money") })
             NavigationBarItem(selected = tab == 3, onClick = { tab = 3 },
-                icon = { Text("⚙", fontSize = 20.sp) }, label = { Text("Settings") })
+                icon = { Text("📱", fontSize = 20.sp) }, label = { Text("Screen", maxLines = 1) })
+            NavigationBarItem(selected = tab == 4, onClick = { tab = 4 },
+                icon = { Text("⚙", fontSize = 20.sp) }, label = { Text("Settings", maxLines = 1) })
         }
+    }
     }
 }
 

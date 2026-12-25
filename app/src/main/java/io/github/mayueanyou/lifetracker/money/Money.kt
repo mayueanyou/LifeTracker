@@ -24,9 +24,29 @@ object Money {
     }
 
     data class Month(val byDay: Map<LocalDate, Double>, val total: Double?, val currency: String?,
-                     val byCategory: Map<Category, Double> = emptyMap())
+                     val byCategory: Map<Category, Double> = emptyMap(), val spent: List<Spent> = emptyList())
 
-    private class DayTotal(val total: Double?, val currency: String?, val byCategory: Map<Category, Double>)
+    /** One amount counted in a day's total: what it was, when, and its category. */
+    data class Spent(val category: Category, val name: String, val time: Long, val amount: Double)
+
+    /** What was counted, the way the day's total counts it -- a "No cost" stay's charges and a typed twin's are not. */
+    fun spent(money: DayMoney): List<Spent> = buildList {
+        money.perEntry.values.forEach { m ->
+            m.charges.filter { !m.cleared && !it.sameAsItem }.forEach { c ->
+                add(Spent(money.categories["p${c.payment.id}"] ?: Category.OTHER,
+                    Categories.shop(c.payment) ?: c.payment.app, c.payment.time, c.payment.amount))
+            }
+            m.items.forEach { i ->
+                add(Spent(money.categories["i${i.id}"] ?: Category.OTHER, i.what ?: "Typed cost", i.at, i.amount))
+            }
+        }
+        money.unplaced.filter { !it.sameAsItem }.forEach { c ->
+            add(Spent(money.categories["p${c.payment.id}"] ?: Category.OTHER,
+                Categories.shop(c.payment) ?: c.payment.app, c.payment.time, c.payment.amount))
+        }
+    }.sortedBy { it.time }
+
+    private class DayTotal(val total: Double?, val currency: String?, val byCategory: Map<Category, Double>, val spent: List<Spent>)
 
     // A past day's total does not change unless its money or its positions
     // do, so it is kept against a fingerprint of those and reused.
@@ -37,6 +57,7 @@ object Money {
         val today = LocalDate.now(zone)
         val byDay = LinkedHashMap<LocalDate, Double>()
         val byCategory = HashMap<Category, Double>()
+        val spent = ArrayList<Spent>()
         val currencies = HashSet<String>()
         val judge = Judge.load(context)
         val version = MoneyApps.version(context)
@@ -50,13 +71,14 @@ object Money {
             if (payments.isEmpty() && items.isEmpty()) continue     // nothing to add up: skip the day's replay
             val print = "$version|${payments.map { it.id }}|${items.map { it.id }}|${db.fixes().countBetween(from, until)}"
             val result = synchronized(totals) { totals[day]?.takeIf { it.first == print && day != today }?.second }
-                ?: DayBuilder.build(context, day, zone, withScreen = false).money.let { DayTotal(it.total, it.currency, it.byCategory) }
+                ?: DayBuilder.build(context, day, zone, withScreen = false).money.let { DayTotal(it.total, it.currency, it.byCategory, spent(it)) }
                     .also { r -> synchronized(totals) { totals[day] = print to r } }
             result.total?.let { byDay[day] = it }
             result.currency?.let { currencies += it }
             result.byCategory.forEach { (c, v) -> byCategory[c] = (byCategory[c] ?: 0.0) + v }
+            spent += result.spent
         }
         return Month(byDay, if (byDay.isEmpty()) null else Math.round(byDay.values.sum() * 100) / 100.0,
-            currencies.singleOrNull(), byCategory.mapValues { Math.round(it.value * 100) / 100.0 })
+            currencies.singleOrNull(), byCategory.mapValues { Math.round(it.value * 100) / 100.0 }, spent)
     }
 }

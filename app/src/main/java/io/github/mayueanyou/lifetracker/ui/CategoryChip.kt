@@ -26,7 +26,7 @@ fun CategoryChip(current: Category?, onPick: (Category) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val c = current ?: Category.OTHER
     Box {
-        Surface(shape = RoundedCornerShape(10.dp), color = Color(c.colour).copy(alpha = .16f),
+        Surface(shape = RoundedCornerShape(10.dp), color = c.color().copy(alpha = .18f),
             modifier = Modifier.clickable { open = true }) {
             Text("${c.icon} ${c.label} ▾", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
@@ -38,3 +38,7 @@ fun CategoryChip(current: Category?, onPick: (Category) -> Unit) {
         }
     }
 }
+
+/** A category's colour, stepped for the light or the dark theme. */
+@Composable
+fun Category.color(): Color = Color(if (androidx.compose.foundation.isSystemInDarkTheme()) dark else light)
