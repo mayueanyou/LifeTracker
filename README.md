@@ -84,7 +84,7 @@ yourself a little better.
   The Money tab shows the day or the month as a ring chart of its categories.
   On Time, Money and Screen, tap the date for a calendar of the month, each
   day with its journey time, spending or screen time.
-- **Where your phone time goes.** Screen time per day, per month and per app, and for
+- **Where your phone time goes.** Screen time per day, per month and per app, as a ring of the apps used most, and for
   every stay and journey, which apps you were using and when.
 - **A month at a glance.** Tap the day's name for the month, with what each
   day cost.

@@ -54,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -98,6 +100,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private val Accent = Color(0xFF4F46E5)
+
+private const val OTHER_APPS = "\u0000other"
 
 /** Away longer than this, and the app comes back on today. */
 private const val AWAY_MS = 30 * 60_000L
@@ -210,8 +214,39 @@ private fun ScreenTimeScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
                     Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val longest = apps.maxOfOrNull { it.millis } ?: 1L
+            val total = apps.sumOf { it.millis }.coerceAtLeast(1)
+            // The four apps used most, then the rest -- the colours in the ring order they were checked in.
+            val dark = androidx.compose.foundation.isSystemInDarkTheme()
+            val steps = listOf(0xFF2A78D6 to 0xFF3987E5, 0xFF1BAF7A to 0xFF199E70, 0xFF4A3AA7 to 0xFF9085E9, 0xFFEB6834 to 0xFFD95926)
+                .map { Color(if (dark) it.second else it.first) }
+            val rest = Color(if (dark) 0xFF6B7079 else 0xFF8B8F97)
+            val colorOf = apps.mapIndexed { i, a -> a.packageName to (steps.getOrNull(i) ?: rest) }.toMap()
+            var picked by remember(day, month) { mutableStateOf<String?>(null) }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(apps, key = { it.packageName }) { AppRow(it, longest) }
+                if (apps.isNotEmpty()) item {
+                    val slices = apps.take(4).map { Slice(it.packageName, colorOf.getValue(it.packageName), it.millis.toDouble()) } +
+                        listOfNotNull(apps.drop(4).takeIf { it.isNotEmpty() }?.let { r -> Slice(OTHER_APPS, rest, r.sumOf { it.millis }.toDouble()) })
+                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        RingChart(slices, picked, onPick = { picked = if (picked == it) null else it })
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val p = picked
+                            val ms = when (p) { null -> total; OTHER_APPS -> apps.drop(4).sumOf { it.millis }; else -> apps.first { it.packageName == p }.millis }
+                            Text(spell(ms), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                            Text(when (p) { null -> if (month) "on screen this month" else "on screen this day"; OTHER_APPS -> "${apps.size - 4} other apps"; else -> apps.first { it.packageName == p }.label },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.width(140.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+                // The list is the ring's legend: each app's colour, share and time.
+                items(apps, key = { it.packageName }) { a ->
+                    val on = picked == null || picked == a.packageName || (picked == OTHER_APPS && apps.indexOf(a) >= 4)
+                    Box(Modifier.alpha(if (on) 1f else 0.4f).clickable {
+                        val k = if (apps.indexOf(a) >= 4) OTHER_APPS else a.packageName
+                        picked = if (picked == k) null else k
+                    }) { AppRow(a, longest, colorOf.getValue(a.packageName), share = a.millis * 100.0 / total) }
+                }
             }
         }
     }
@@ -260,7 +295,7 @@ internal fun DayBar(day: LocalDate, onDay: (LocalDate) -> Unit,
 @Composable
 private fun Summary(data: DayScreenTime?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (data == null) "—" else spell(data.totalMillis), fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+        // The total sits in the ring's middle; here, what goes with it.
         Text(
             if (data == null) "" else "${data.unlocks} unlock${if (data.unlocks == 1) "" else "s"} · ${data.apps.size} app${if (data.apps.size == 1) "" else "s"}",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -272,7 +307,6 @@ private fun Summary(data: DayScreenTime?) {
 @Composable
 private fun MonthSummary(data: MonthScreenTime?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (data == null) "—" else spell(data.totalMillis), fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
         if (data != null && data.daysRecorded > 0) {
             Text("about ${spell(data.totalMillis / data.daysRecorded)} a day, over ${data.daysRecorded} day" +
                 if (data.daysRecorded == 1) "" else "s", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -283,7 +317,7 @@ private fun MonthSummary(data: MonthScreenTime?) {
 }
 
 @Composable
-private fun AppRow(app: AppTime, longest: Long) {
+private fun AppRow(app: AppTime, longest: Long, color: Color, share: Double) {
     val context = LocalContext.current
     val icon by produceState<ImageBitmap?>(null, app.packageName) {
         value = withContext(Dispatchers.IO) {
@@ -300,13 +334,13 @@ private fun AppRow(app: AppTime, longest: Long) {
         Column(Modifier.weight(1f)) {
             Row {
                 Text(app.label, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyLarge)
-                Text(spell(app.millis), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${Math.round(share)}%  ·  " + spell(app.millis), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)) {
                 Box(Modifier.fillMaxWidth((app.millis.toFloat() / longest).coerceIn(0.02f, 1f)).fillMaxSize()
-                    .background(MaterialTheme.colorScheme.primary))
+                    .background(color))
             }
         }
     }

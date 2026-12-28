@@ -90,14 +90,28 @@ object Categories {
         }
     }
 
-    /** The category to file a purchase under -- see the order above. [key] is what your choice is kept by. */
-    fun of(chosen: Map<String, Category>, key: String?, name: String?, onTrip: Boolean, placeTag: String?, placeName: String?): Category =
-        key?.let { chosen[it] }
-            ?: (if (onTrip) Category.TRANSPORT else null)
-            ?: byName(name)
-            ?: byTag(placeTag)
-            ?: byName(placeName)
-            ?: Category.OTHER
+    /** A category, and why: "you chose it", "from the shop's name", "from the place: Café Vita"... */
+    data class Filed(val category: Category, val why: String)
+
+    /**
+     * The category to file a purchase under -- see the order above. [key] is
+     * what your choice is kept by. A place's kind counts only when the stay
+     * was inside it ([placeExact]), or when the kind says it plainly -- a café,
+     * a fuel station: a name taken from the nearest shop on the map would
+     * otherwise file a purchase made at home or school under Shopping.
+     */
+    fun filed(chosen: Map<String, Category>, key: String?, name: String?, onTrip: Boolean, placeTag: String?, placeName: String?,
+              placeExact: Boolean = true): Filed {
+        key?.let { chosen[it] }?.let { return Filed(it, "you chose it") }
+        if (onTrip) return Filed(Category.TRANSPORT, "paid on a trip")
+        byName(name)?.let { return Filed(it, "from the shop's name") }
+        val fromTag = byTag(placeTag)?.takeIf { placeExact || it != Category.SHOPPING }
+        (fromTag ?: if (placeExact) byName(placeName) else null)?.let { return Filed(it, "from the place: ${placeName ?: "where you were"}") }
+        return Filed(Category.OTHER, "no clue yet — tap the category to choose")
+    }
+
+    fun of(chosen: Map<String, Category>, key: String?, name: String?, onTrip: Boolean, placeTag: String?, placeName: String?,
+           placeExact: Boolean = true): Category = filed(chosen, key, name, onTrip, placeTag, placeName, placeExact).category
 
     /** What a choice is kept by: the shop, or a typed item's words -- the same next time, whatever the case or spacing. */
     fun key(name: String?): String? =
@@ -107,7 +121,8 @@ object Categories {
 
     fun chosen(context: Context): Map<String, Category> {
         val json = runCatching { JSONObject(prefs(context).getString(KEY, "{}")!!) }.getOrNull() ?: return emptyMap()
-        return json.keys().asSequence().mapNotNull { k ->
+        // "msg:" choices -- by a message's opening words -- moved a whole bank at once; no longer read.
+        return json.keys().asSequence().filter { !it.startsWith("msg:") }.mapNotNull { k ->
             Category.named(json.optString(k))?.let { k to it }
         }.toMap()
     }
@@ -143,9 +158,12 @@ object Categories {
     fun shop(p: io.github.mayueanyou.lifetracker.data.PaymentRow): String? =
         p.merchant ?: Reading.merchant(p.app, p.title, p.text, useTitle = KnownApps.role(p.pkg) !in setOf(Role.MESSAGES, Role.EMAIL))
 
-    /** What a choice for a charge is kept by: its shop, or -- with none -- the shape of its message. */
-    fun keyFor(p: io.github.mayueanyou.lifetracker.data.PaymentRow): String =
-        key(shop(p)) ?: ("msg:" + Reading.pattern(p.title, p.text))
+    /**
+     * What a choice for a charge is kept by: its shop -- or, with none read,
+     * that one charge. Keyed once by the message's opening words, a choice for
+     * one text moved every text from that bank, since they all begin alike.
+     */
+    fun keyFor(p: io.github.mayueanyou.lifetracker.data.PaymentRow): String = key(shop(p)) ?: "pay:${p.id}"
 
     /** What a choice for a typed item is kept by: its words -- or, with none, the item itself. */
     fun keyFor(item: io.github.mayueanyou.lifetracker.data.CostItemRow): String = key(item.what) ?: "item:${item.id}"
@@ -159,40 +177,40 @@ object Categories {
     fun file(money: DayMoney, entries: List<io.github.mayueanyou.lifetracker.engine.Entry>, chosen: Map<String, Category>): DayMoney {
         if (money.total == null && money.perEntry.isEmpty() && money.unplaced.isEmpty()) return money
         val cats = HashMap<String, Category>()
+        val whys = HashMap<String, String>()
         val sums = HashMap<Category, Double>()
         fun add(c: Category, amount: Double) { sums[c] = (sums[c] ?: 0.0) + amount }
         fun place(e: io.github.mayueanyou.lifetracker.engine.Entry?) =
             (e as? io.github.mayueanyou.lifetracker.engine.Entry.StayEntry)?.stay
-        fun chargeCat(c: Charge, e: io.github.mayueanyou.lifetracker.engine.Entry?) = of(chosen, keyFor(c.payment), shop(c.payment),
-            e is io.github.mayueanyou.lifetracker.engine.Entry.JourneyEntry, place(e)?.tag, place(e)?.place)
+        fun trip(e: io.github.mayueanyou.lifetracker.engine.Entry?) = e is io.github.mayueanyou.lifetracker.engine.Entry.JourneyEntry
+        fun keep(id: String, f: Filed): Category { cats[id] = f.category; whys[id] = f.why; return f.category }
+        fun chargeFiled(c: Charge, e: io.github.mayueanyou.lifetracker.engine.Entry?) = filed(chosen, keyFor(c.payment), shop(c.payment),
+            trip(e), place(e)?.tag, place(e)?.place, place(e)?.exact == true)
         money.perEntry.forEach { (i, m) ->
             val e = entries.getOrNull(i)
             m.charges.forEach { c ->
-                val cat = chargeCat(c, e)
-                cats["p${c.payment.id}"] = cat
+                val cat = keep("p${c.payment.id}", chargeFiled(c, e))
                 if (!m.cleared && !c.sameAsItem) add(cat, c.payment.amount)
             }
             m.items.forEach { item ->
                 val twin = m.charges.firstOrNull { it.sameAsItem && kotlin.math.abs(it.payment.amount - item.amount) < 0.005 }
-                val cat = when {
-                    chosen[keyFor(item)] != null -> chosen[keyFor(item)]!!
-                    item.what != null -> of(chosen, keyFor(item), item.what,
-                        e is io.github.mayueanyou.lifetracker.engine.Entry.JourneyEntry, place(e)?.tag, place(e)?.place)
-                    twin != null -> cats["p${twin.payment.id}"] ?: chargeCat(twin, e)
-                    else -> of(chosen, null, null, e is io.github.mayueanyou.lifetracker.engine.Entry.JourneyEntry, place(e)?.tag, place(e)?.place)
+                val f = when {
+                    chosen[keyFor(item)] != null -> Filed(chosen[keyFor(item)]!!, "you chose it")
+                    item.what != null -> filed(chosen, keyFor(item), item.what, trip(e), place(e)?.tag, place(e)?.place, place(e)?.exact == true)
+                    twin != null -> chargeFiled(twin, e)
+                    else -> filed(chosen, null, null, trip(e), place(e)?.tag, place(e)?.place, place(e)?.exact == true)
                 }
-                cats["i${item.id}"] = cat
-                add(cat, item.amount)
+                add(keep("i${item.id}", f), item.amount)
             }
         }
         money.unplaced.forEach { c ->
-            val cat = chargeCat(c, null)
-            cats["p${c.payment.id}"] = cat
+            val cat = keep("p${c.payment.id}", chargeFiled(c, null))
             if (!c.sameAsItem) add(cat, c.payment.amount)
         }
         // Anything the total holds that no entry does -- a typed item whose stay has gone -- is Other.
         val rest = (money.total ?: 0.0) - sums.values.sum()
         if (rest > 0.005) add(Category.OTHER, rest)
-        return money.copy(categories = cats, byCategory = sums.mapValues { Math.round(it.value * 100) / 100.0 }.filterValues { it > 0 })
+        return money.copy(categories = cats, why = whys,
+            byCategory = sums.mapValues { Math.round(it.value * 100) / 100.0 }.filterValues { it > 0 })
     }
 }

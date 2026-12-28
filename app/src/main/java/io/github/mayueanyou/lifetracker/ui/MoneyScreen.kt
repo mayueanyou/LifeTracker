@@ -49,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.mayueanyou.lifetracker.engine.DayBuilder
 import io.github.mayueanyou.lifetracker.money.Category
+import io.github.mayueanyou.lifetracker.money.Categories
 import io.github.mayueanyou.lifetracker.money.Money
 import io.github.mayueanyou.lifetracker.money.MoneyApps
 import kotlinx.coroutines.Dispatchers
@@ -143,34 +144,64 @@ fun MoneyScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
                 if (picked == c) item(key = c.name + "-list") { Bought(spent.filter { it.category == c }, month, d.currency) }
             }
             item {
-                Text("Tap a slice or a row to see what was bought. To move a purchase to another category, " +
-                    "tap its category in its stay — that shop goes there from then on.",
+                Text("Tap a slice or a row to see what was bought, and the message each came from. " +
+                    "Tap a purchase's category to move it — that shop goes there from then on.",
                     fontSize = 12.sp, color = muted, modifier = Modifier.padding(top = 12.dp, bottom = 24.dp))
             }
         }
     }
 }
 
-/** What was bought in a category: the day's purchases one by one, or the month's by shop, largest first. */
+/**
+ * What was bought in a category, each with why it is filed there and a tag to
+ * move it -- and, for a bank's charge, the notification's own words, so it is
+ * clear what it was. The day lists every purchase; the month puts a shop's
+ * purchases together, opened with a tap.
+ */
 @Composable
 private fun Bought(spent: List<Money.Spent>, month: Boolean, currency: String?) {
+    val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 6.dp, bottom = 6.dp)) {
-        if (!month) spent.forEach { s ->
-            Row(Modifier.padding(vertical = 3.dp)) {
-                Text("${timeOfDay(s.time)}  ${s.name}", Modifier.weight(1f), fontSize = 14.sp, color = muted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(Money.format(s.amount, currency), fontSize = 14.sp, color = muted)
-            }
-        } else spent.groupBy { it.name.lowercase(Locale.ROOT) }.values
-            .map { list -> Triple(list.first().name, list.size, list.sumOf { it.amount }) }
-            .sortedByDescending { it.third }
-            .forEach { (name, times, sum) ->
-                Row(Modifier.padding(vertical = 3.dp)) {
-                    Text(name + if (times > 1) "  ×$times" else "", Modifier.weight(1f), fontSize = 14.sp, color = muted,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(Money.format(sum, currency), fontSize = 14.sp, color = muted)
+    fun move(key: String, to: Category) = Categories.choose(context, key, to)
+    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!month) spent.forEach { s -> Purchase(s, currency, showTime = true) { move(s.key, it) } }
+        else spent.groupBy { it.key }.values.sortedByDescending { list -> list.sumOf { it.amount } }.forEach { list ->
+            var open by remember { mutableStateOf(false) }
+            val first = list.first()
+            Column {
+                Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(first.name + (if (list.size > 1) "  ×${list.size}" else "") + if (open) "  ▴" else "  ▾", Modifier.weight(1f),
+                        fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Money.format(list.sumOf { it.amount }, currency), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(first.why, Modifier.weight(1f), fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    CategoryChip(first.category) { move(first.key, it) }
+                }
+                if (open) Column(Modifier.padding(start = 12.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.forEach { s -> Purchase(s, currency, showTime = true, withChip = false) { move(s.key, it) } }
                 }
             }
+        }
+    }
+}
+
+/** One purchase: when, what, how much, the message it came from, and its category -- one tap to move it. */
+@Composable
+private fun Purchase(s: Money.Spent, currency: String?, showTime: Boolean, withChip: Boolean = true, onMove: (Category) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val date = java.time.Instant.ofEpochMilli(s.time).atZone(ZoneId.systemDefault()).toLocalDate()
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text((if (showTime) (if (withChip) "" else date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d ")))
+                + timeOfDay(s.time) + "  " else "") + s.name,
+                Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Money.format(s.amount, currency), fontSize = 14.sp)
+        }
+        s.quote?.let { Text("“$it”", fontSize = 12.sp, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        if (withChip) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+            Text(s.why, Modifier.weight(1f), fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CategoryChip(s.category, onMove)
+        }
     }
 }

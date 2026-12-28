@@ -33,6 +33,8 @@ data class DayMoney(
     val mixed: Boolean,
     /** Each charge's and typed item's category, by "p<payment id>" and "i<item id>". */
     val categories: Map<String, Category> = emptyMap(),
+    /** Why each was filed so, by the same keys: "from the shop's name", "you chose it"... */
+    val why: Map<String, String> = emptyMap(),
     /** What was counted, by category: it adds up to [total]. */
     val byCategory: Map<Category, Double> = emptyMap(),
 ) {

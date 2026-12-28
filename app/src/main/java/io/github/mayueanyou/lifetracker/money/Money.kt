@@ -26,24 +26,31 @@ object Money {
     data class Month(val byDay: Map<LocalDate, Double>, val total: Double?, val currency: String?,
                      val byCategory: Map<Category, Double> = emptyMap(), val spent: List<Spent> = emptyList())
 
-    /** One amount counted in a day's total: what it was, when, and its category. */
-    data class Spent(val category: Category, val name: String, val time: Long, val amount: Double)
+    /**
+     * One amount counted in a day's total: what it was, when, its category and
+     * why, what a choice for it is kept by, and -- for a bank's charge -- the
+     * notification's own words.
+     */
+    data class Spent(val category: Category, val name: String, val time: Long, val amount: Double,
+                     val key: String, val why: String, val quote: String?)
 
     /** What was counted, the way the day's total counts it -- a "No cost" stay's charges and a typed twin's are not. */
     fun spent(money: DayMoney): List<Spent> = buildList {
+        fun charge(c: Charge) {
+            val p = c.payment
+            val id = "p${p.id}"
+            add(Spent(money.categories[id] ?: Category.OTHER, Categories.shop(p) ?: p.app, p.time, p.amount,
+                Categories.keyFor(p), money.why[id].orEmpty(),
+                listOf(p.title, p.text).filter { it.isNotBlank() }.joinToString(" — ") + " · " + MoneyApps.name(p.pkg, p.app)))
+        }
         money.perEntry.values.forEach { m ->
-            m.charges.filter { !m.cleared && !it.sameAsItem }.forEach { c ->
-                add(Spent(money.categories["p${c.payment.id}"] ?: Category.OTHER,
-                    Categories.shop(c.payment) ?: c.payment.app, c.payment.time, c.payment.amount))
-            }
+            m.charges.filter { !m.cleared && !it.sameAsItem }.forEach { charge(it) }
             m.items.forEach { i ->
-                add(Spent(money.categories["i${i.id}"] ?: Category.OTHER, i.what ?: "Typed cost", i.at, i.amount))
+                add(Spent(money.categories["i${i.id}"] ?: Category.OTHER, i.what ?: "Typed cost", i.at, i.amount,
+                    Categories.keyFor(i), money.why["i${i.id}"].orEmpty(), null))
             }
         }
-        money.unplaced.filter { !it.sameAsItem }.forEach { c ->
-            add(Spent(money.categories["p${c.payment.id}"] ?: Category.OTHER,
-                Categories.shop(c.payment) ?: c.payment.app, c.payment.time, c.payment.amount))
-        }
+        money.unplaced.filter { !it.sameAsItem }.forEach { charge(it) }
     }.sortedBy { it.time }
 
     private class DayTotal(val total: Double?, val currency: String?, val byCategory: Map<Category, Double>, val spent: List<Spent>)
