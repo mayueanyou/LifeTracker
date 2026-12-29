@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxWidth
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -83,4 +84,18 @@ fun DayOrMonth(month: Boolean, onMonth: (Boolean) -> Unit) {
             Text("This month")
         }
     }
+}
+
+/** A purchase's fields beyond shop and amount, on one line: where, which card, which bank, online. */
+@Composable
+fun TransactionFields(t: io.github.mayueanyou.lifetracker.money.Reading.Transaction?) {
+    if (t == null) return
+    val parts = listOfNotNull(
+        t.location?.let { "📍 $it" },
+        t.card?.let { "💳 •$it" },
+        t.bank?.let { "🏦 $it" },
+        if (t.online) "🌐 online" else null,
+    )
+    if (parts.isEmpty()) return
+    Text(parts.joinToString("   "), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
 }

@@ -61,7 +61,9 @@ object Categories {
             "sainsbury|carrefour|mercadona|7-?eleven",
         Category.SHOPPING to "amazon|amzn|target|walmart|costco|best ?buy|ikea|home depot|lowe'?s|macy|nordstrom|" +
             "tj ?maxx|marshalls|\\bross\\b|kohl'?s|uniqlo|h&m|zara|\\bgap\\b|old navy|nike|apple store|\\bcvs\\b|" +
-            "walgreens|rite aid|pharmacy|ebay|etsy|temu|shein|wayfair|\\bstore\\b|\\bshop\\b|\\bmall\\b",
+            "walgreens|rite aid|pharmacy|ebay|etsy|temu|shein|wayfair|\\bstore\\b|\\bshop\\b|\\bmall\\b|" +
+            "hardware|ace hdwe|\\bbooks?\\b|barnes|electronic|furniture|petco|petsmart|\\bpets?\\b|florist|flowers|gift|" +
+            "jewel|outlet|boutique|apparel|clothing|shoes|sephora|ulta|staples|office depot|michaels|hobby",
     ).map { (category, words) -> Regex("(?i)$words") to category }
 
     /** By the shop's own name, or a typed item's ("lunch", "coffee"). */
@@ -163,7 +165,7 @@ object Categories {
      * that one charge. Keyed once by the message's opening words, a choice for
      * one text moved every text from that bank, since they all begin alike.
      */
-    fun keyFor(p: io.github.mayueanyou.lifetracker.data.PaymentRow): String = key(shop(p)) ?: "pay:${p.id}"
+    fun keyFor(p: io.github.mayueanyou.lifetracker.data.PaymentRow, shop: String? = shop(p)): String = key(shop) ?: "pay:${p.id}"
 
     /** What a choice for a typed item is kept by: its words -- or, with none, the item itself. */
     fun keyFor(item: io.github.mayueanyou.lifetracker.data.CostItemRow): String = key(item.what) ?: "item:${item.id}"
@@ -174,7 +176,9 @@ object Categories {
      * charge they stand for. What was counted -- by the rules [Pricing] totals
      * by -- is added up per category, so the categories make the day's total.
      */
-    fun file(money: DayMoney, entries: List<io.github.mayueanyou.lifetracker.engine.Entry>, chosen: Map<String, Category>): DayMoney {
+    fun file(money: DayMoney, entries: List<io.github.mayueanyou.lifetracker.engine.Entry>, chosen: Map<String, Category>,
+             details: Map<Long, Reading.Transaction> = emptyMap()): DayMoney {
+        val shops = details.mapNotNull { (id, t) -> t.merchant?.let { id to it } }.toMap()
         if (money.total == null && money.perEntry.isEmpty() && money.unplaced.isEmpty()) return money
         val cats = HashMap<String, Category>()
         val whys = HashMap<String, String>()
@@ -184,7 +188,8 @@ object Categories {
             (e as? io.github.mayueanyou.lifetracker.engine.Entry.StayEntry)?.stay
         fun trip(e: io.github.mayueanyou.lifetracker.engine.Entry?) = e is io.github.mayueanyou.lifetracker.engine.Entry.JourneyEntry
         fun keep(id: String, f: Filed): Category { cats[id] = f.category; whys[id] = f.why; return f.category }
-        fun chargeFiled(c: Charge, e: io.github.mayueanyou.lifetracker.engine.Entry?) = filed(chosen, keyFor(c.payment), shop(c.payment),
+        fun shopOf(c: Charge) = shops[c.payment.id] ?: shop(c.payment)
+        fun chargeFiled(c: Charge, e: io.github.mayueanyou.lifetracker.engine.Entry?) = filed(chosen, keyFor(c.payment, shopOf(c)), shopOf(c),
             trip(e), place(e)?.tag, place(e)?.place, place(e)?.exact == true)
         money.perEntry.forEach { (i, m) ->
             val e = entries.getOrNull(i)
@@ -210,7 +215,8 @@ object Categories {
         // Anything the total holds that no entry does -- a typed item whose stay has gone -- is Other.
         val rest = (money.total ?: 0.0) - sums.values.sum()
         if (rest > 0.005) add(Category.OTHER, rest)
-        return money.copy(categories = cats, why = whys,
+        return money.copy(categories = cats, why = whys, shops = shops.mapKeys { "p${it.key}" },
+            details = details.mapKeys { "p${it.key}" },
             byCategory = sums.mapValues { Math.round(it.value * 100) / 100.0 }.filterValues { it > 0 })
     }
 }

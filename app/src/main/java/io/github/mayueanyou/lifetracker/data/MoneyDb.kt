@@ -95,6 +95,10 @@ interface MoneyDao {
 
     @Query("SELECT COUNT(*) FROM payment") suspend fun paymentCount(): Int
 
+    /** The latest messages from one sender in one app, for learning that sender's template. */
+    @Query("SELECT text FROM payment WHERE pkg = :pkg AND title = :title ORDER BY time DESC LIMIT 40")
+    suspend fun textsFrom(pkg: String, title: String): List<String>
+
     /** Purchases read from one sender -- a bank's texts, say -- in one app. */
     @Query("SELECT COUNT(*) FROM payment WHERE pkg = :pkg AND title = :title AND kind = 'purchase'")
     suspend fun purchasesFrom(pkg: String, title: String): Int

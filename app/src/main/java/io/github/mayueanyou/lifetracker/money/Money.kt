@@ -32,16 +32,23 @@ object Money {
      * notification's own words.
      */
     data class Spent(val category: Category, val name: String, val time: Long, val amount: Double,
-                     val key: String, val why: String, val quote: String?)
+                     val key: String, val why: String, val quote: String?,
+                     /** A bank's charge whose shop could not be read: its wording, digits masked, for a report. */
+                     val unread: String? = null,
+                     /** For a bank's charge: each field read from it. */
+                     val details: Reading.Transaction? = null)
 
     /** What was counted, the way the day's total counts it -- a "No cost" stay's charges and a typed twin's are not. */
     fun spent(money: DayMoney): List<Spent> = buildList {
         fun charge(c: Charge) {
             val p = c.payment
             val id = "p${p.id}"
-            add(Spent(money.categories[id] ?: Category.OTHER, Categories.shop(p) ?: p.app, p.time, p.amount,
-                Categories.keyFor(p), money.why[id].orEmpty(),
-                listOf(p.title, p.text).filter { it.isNotBlank() }.joinToString(" — ") + " · " + MoneyApps.name(p.pkg, p.app)))
+            val shop = money.shops[id] ?: Categories.shop(p)
+            add(Spent(money.categories[id] ?: Category.OTHER, shop ?: p.app, p.time, p.amount,
+                Categories.keyFor(p, shop), money.why[id].orEmpty(),
+                listOf(p.title, p.text).filter { it.isNotBlank() }.joinToString(" — ") + " · " + MoneyApps.name(p.pkg, p.app),
+                if (shop == null) MoneyApps.name(p.pkg, p.app) + "\n" + p.text.replace(Regex("\\d"), "9") else null,
+                money.details[id]))
         }
         money.perEntry.values.forEach { m ->
             m.charges.filter { !m.cleared && !it.sameAsItem }.forEach { charge(it) }

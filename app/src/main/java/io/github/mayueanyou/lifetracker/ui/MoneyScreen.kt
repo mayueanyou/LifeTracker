@@ -198,10 +198,35 @@ private fun Purchase(s: Money.Spent, currency: String?, showTime: Boolean, withC
                 Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(Money.format(s.amount, currency), fontSize = 14.sp)
         }
+        TransactionFields(s.details)
         s.quote?.let { Text("“$it”", fontSize = 12.sp, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        // No shop could be read from it: its wording, digits already masked, sent on so the app learns it for everyone.
+        s.unread?.let { wording ->
+            val context = LocalContext.current
+            androidx.compose.material3.TextButton(onClick = { reportWording(context, wording) },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text("Shop not read? Send this wording so the app learns it", fontSize = 12.sp)
+            }
+        }
         if (withChip) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
             Text(s.why, Modifier.weight(1f), fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             CategoryChip(s.category, onMove)
         }
     }
+}
+
+/**
+ * Opens the "my bank's purchases are not read right" form with the wording
+ * filled in, every digit already 9. Nothing is sent until you read it and
+ * submit it yourself -- the form asks that shop names be masked too.
+ */
+private fun reportWording(context: android.content.Context, wording: String) {
+    val (app, text) = wording.substringBefore('\n') to wording.substringAfter('\n')
+    val url = "https://github.com/mayueanyou/LifeTracker/issues/new?template=bank.yml&labels=money" +
+        "&title=" + android.net.Uri.encode("Shop not read: $app") +
+        "&app=" + android.net.Uri.encode(app) +
+        "&problem=" + android.net.Uri.encode("Something else") +
+        "&example=" + android.net.Uri.encode(text) +
+        "&more=" + android.net.Uri.encode("The purchase was counted, but the shop's name was not read from it.")
+    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
 }

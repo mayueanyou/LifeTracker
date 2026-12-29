@@ -170,6 +170,8 @@ object Reading {
             // Up to the next comma -- what follows one is the date and the bank's sign-off, not the shop.
             clean(m.groups["merchant"]!!.value.substringBefore(",").replace(Regex("(?i)^(?:at|with|@|for)\\s+"), ""))?.let { return it }
         }
+        // No wording known for it: the shop as it is usually set out -- see [capsSegment].
+        capsSegment(text)?.let { return it }
         if (!useTitle) return null
         val t = title.trim()
         // Otherwise the title, which is where wallets put it -- unless it is only the app's name.
@@ -178,6 +180,121 @@ object Reading {
             return tidy(t)
         }
         return null
+    }
+
+    // Words in a bank's capitals that are never the shop.
+    private val NOT_SHOP_WORDS = Regex("(?i)\\b(card|credit|debit|account|acct|charge[ds]?|purchase[ds]?|payment|transaction|txn|" +
+        "alert|bank|balance|avail(able)?|limit|reply|stop|help|msg|rates?|data|std|text|otp|code|visa|mastercard|amex|" +
+        "approved|declined|pending|posted|usd|eur|gbp|ref|auth)\\b")
+
+    /**
+     * The shop in a message no wording is known for, by how banks set it out:
+     * a stretch of capitals between commas, full stops or dashes -- "…, BLUE
+     * DOOR COFFEE, 01/02/27." Only a stretch with no amount, no date, no
+     * digits but a store number, and none of a bank's own words; the longest
+     * such stretch wins. Careful by design: nothing is better than a wrong shop.
+     */
+    fun capsSegment(text: String): String? = text.split(Regex("[,;\\n]|\\.\\s|\\s[-–—|]\\s"))
+        // A store number after "#", however short: "HARBOR FRESH MARKET #88".
+        .map { it.trim().trim('.', ':', '-', ' ').replace(Regex("\\s*#\\s*\\d+$"), "") }
+        .filter { seg ->
+            val letters = seg.filter { it.isLetter() }
+            letters.length >= 3 && letters.count { it.isUpperCase() } >= letters.length * 0.8 &&
+                seg.split(Regex("\\s+")).size in 1..6 &&
+                amountIn(seg) == null && !NOT_SHOP_WORDS.containsMatchIn(seg) &&
+                // Digits only as a store number at the end: "FRESH MARKETS #101".
+                STORE_NUMBER.replace(seg, "").none { it.isDigit() }
+        }
+        .maxByOrNull { it.length }?.let { tidy(it) }
+
+    /**
+     * The shop in [text] found by comparing it with other messages [from the
+     * same sender][others]: texts from one sender follow one template, so
+     * what is the same at the start and the end is the template, and what is
+     * left in the middle -- numbers aside -- is the shop. Works for a bank no
+     * one has taught the app, from its second message on.
+     */
+    fun merchantByTemplate(text: String, others: List<String>): String? {
+        fun tokens(t: String) = Regex("[^\\s,;:]+|[,;:]").findAll(t).map { it.value }.toList()
+        fun norm(tok: String) = if (tok.any { it.isDigit() }) "#" else tok.lowercase(Locale.ROOT)
+        val a = tokens(text)
+        val na = a.map(::norm)
+        var best: Pair<Int, List<String>>? = null
+        for (other in others) {
+            if (other == text) continue
+            val nb = tokens(other).map(::norm)
+            var pre = 0
+            while (pre < na.size && pre < nb.size && na[pre] == nb[pre]) pre++
+            var suf = 0
+            while (suf < na.size - pre && suf < nb.size - pre && na[na.size - 1 - suf] == nb[nb.size - 1 - suf]) suf++
+            val middle = a.subList(pre, a.size - suf).filter { norm(it) != "#" && it !in setOf(",", ";", ":") }
+            // Enough template around it to trust, and a middle the size of a name.
+            if (pre + suf < 4 || middle.isEmpty() || middle.size > 8) continue
+            if (best == null || pre + suf > best.first) best = (pre + suf) to middle
+        }
+        return best?.second?.joinToString(" ")?.trim('.', '-', ' ')?.takeIf { it.length >= 2 && !NOT_SHOP_WORDS.matches(it) }?.let { tidy(it) }
+    }
+
+    /**
+     * A purchase read into the same fields whatever its wording: how much, the
+     * shop, where, which card, which bank, and whether it was paid online. A
+     * field the message does not give is null.
+     */
+    data class Transaction(
+        val amount: Amount?,
+        val merchant: String?,
+        /** "Seattle, WA" -- a city and US state the bank put beside the shop. */
+        val location: String?,
+        /** The card's last four digits. Kept on the phone, never sent anywhere. */
+        val card: String?,
+        /** "BofA", "Discover Card" -- the bank's own name for itself, or the app that sent it. */
+        val bank: String?,
+        val online: Boolean,
+    )
+
+    private const val STATES = "AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|" +
+        "NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC"
+    // A city in capitals before a state code: "STARBUCKS SEATTLE WA", "SHELL SAN JOSE CA".
+    private val CITY_STATE = Regex("(?<![A-Za-z])((?:[A-Z][A-Z.'-]{2,} )?[A-Z][A-Z.'-]{2,}) ($STATES)(?![A-Za-z])")
+    // First words of two-word cities: with one of these, the city is both words.
+    private val CITY_FIRST = setOf("SAN", "SANTA", "LOS", "LAS", "NEW", "FORT", "FT", "ST.", "SAINT", "PALO", "EL", "LONG", "GRAND",
+        "PORT", "SOUTH", "NORTH", "EAST", "WEST", "MOUNT", "MT.", "BATON", "ANN", "SALT", "DES", "CORPUS", "CEDAR", "SIOUX", "BEVERLY")
+    private val CARD_DIGITS = Regex("(?i)\\b(?:card|acct|account|a/c)\\b[^\\d\\n]{0,20}?[-*•x#]{0,4}\\s?(\\d{4})(?!\\d)")
+    private val BANK_PREFIX = Regex("^([A-Za-z][\\w&' .]{1,24}?):\\s")
+    private val NOT_BANK = Regex("(?i)^(alert|notice|purchase|transaction|update|reminder|info|msg|txn|fraud alert)$")
+    private val ONLINE = Regex("(?i)\\.com\\b|www\\.|\\bmktp|\\bamzn\\b|paypal ?\\*|apple\\.com/bill|google ?\\*|\\bonline\\b|\\bweb\\b")
+
+    /**
+     * Each field of a purchase, worked out on its own. [shop] is the name
+     * already read, if any -- when the charge came in, or from the sender's
+     * other messages; with none, it is read here. [app] is the label of the
+     * app it came from, the bank when the text does not name itself.
+     */
+    fun transaction(app: String, title: String, text: String, shop: String?, home: String = "USD", appIsBank: Boolean = false): Transaction {
+        val place = CITY_STATE.find(text)?.let { m ->
+            val words = m.groupValues[1].split(" ")
+            val city = if (words.size == 2 && words[0] in CITY_FIRST) words.joinToString(" ") else words.last()
+            city to m.groupValues[2]
+        }
+        // The shop without the city and state the bank tacked on.
+        val merchant = shop?.let { name ->
+            place?.let { (city, state) ->
+                val tail = Regex("(?i)[\\s,]+${Regex.escape(city)}[\\s,]+${state}\\s*$")
+                tidy(name.replace(tail, "")) ?: name
+            } ?: name
+        }
+        val bank = BANK_PREFIX.find(text)?.groupValues?.get(1)?.trim()?.takeIf { !NOT_BANK.matches(it) }
+            ?: if (appIsBank) app else null
+        return Transaction(
+            amount = amountIn("$title $text", home),
+            merchant = merchant,
+            location = place?.let { (city, state) ->
+                city.lowercase(Locale.ROOT).split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.ROOT) } } + ", " + state
+            },
+            card = CARD_DIGITS.find(text)?.groupValues?.get(1),
+            bank = bank,
+            online = ONLINE.containsMatchIn(merchant.orEmpty()) || ONLINE.containsMatchIn(text.substringBefore(" STOP")),
+        )
     }
 
     /**

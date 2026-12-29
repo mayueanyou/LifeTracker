@@ -149,7 +149,7 @@ fun RecordScreen(day: LocalDate, onDay: (LocalDate) -> Unit, onOpenSettings: () 
     editing?.let { i ->
         val entry = record?.entries?.getOrNull(i)
         if (entry == null) editing = null
-        else CostEditor(entry, record?.money?.perEntry?.get(i), record?.screen?.get(i).orEmpty(), record?.money?.categories.orEmpty(),
+        else CostEditor(entry, record?.money?.perEntry?.get(i), record?.screen?.get(i).orEmpty(), record?.money?.categories.orEmpty(), record?.money?.shops.orEmpty(), record?.money?.details.orEmpty(),
             onChanged = { moneyTick++ }, onDismiss = { editing = null })
     }
 

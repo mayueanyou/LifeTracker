@@ -95,8 +95,9 @@ class NotificationReader : NotificationListenerService() {
         if (maybe && !MoneyApps.counts(this, pkg) &&
             dao.rules().none { it.pkg == pkg && it.pattern == Reading.pattern(title, text) }) return
         if (dao.countSame(pkg, text, time, SAME_WITHIN_MS) > 0) return
-        val merchant = Reading.merchant(app, title, text,
-            useTitle = KnownApps.role(pkg) !in setOf(Role.MESSAGES, Role.EMAIL))
+        // A wording no one taught the app: learned from this sender's earlier messages.
+        val merchant = Reading.merchant(app, title, text, useTitle = KnownApps.role(pkg) !in setOf(Role.MESSAGES, Role.EMAIL))
+            ?: Reading.merchantByTemplate(text, dao.textsFrom(pkg, title))
         dao.insertPayment(
             PaymentRow(
                 time = time, pkg = pkg, app = app, title = title, text = text,

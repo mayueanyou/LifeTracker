@@ -81,6 +81,9 @@ yourself a little better.
   anything paid in cash. Each purchase is filed under Food, Transport,
   Shopping, Bills or Other — guessed from the shop, the kind of place, or
   the drive it was paid on; one tap puts it right for that shop for good.
+  Every purchase is read into the same fields — shop, amount, city, card, bank,
+  online — whatever bank or app it comes from; a bank no one has taught the app
+  is learned from its own messages.
   The Money tab shows the day or the month as a ring chart of its categories.
   On Time, Money and Screen, tap the date for a calendar of the month, each
   day with its journey time, spending or screen time.

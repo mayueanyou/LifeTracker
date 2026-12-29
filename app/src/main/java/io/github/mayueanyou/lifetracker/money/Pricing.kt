@@ -35,6 +35,10 @@ data class DayMoney(
     val categories: Map<String, Category> = emptyMap(),
     /** Why each was filed so, by the same keys: "from the shop's name", "you chose it"... */
     val why: Map<String, String> = emptyMap(),
+    /** The shop each charge was at, by "p<payment id>", where it could be told -- see [Shops]. */
+    val shops: Map<String, String> = emptyMap(),
+    /** Each charge read into its fields -- shop, where, card, bank, online -- by "p<payment id>". */
+    val details: Map<String, Reading.Transaction> = emptyMap(),
     /** What was counted, by category: it adds up to [total]. */
     val byCategory: Map<Category, Double> = emptyMap(),
 ) {

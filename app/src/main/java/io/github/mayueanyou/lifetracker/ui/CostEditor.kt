@@ -79,7 +79,8 @@ private const val OWN_PLACE_RADIUS_M = 60.0
  * add one; a charge that was no purchase is marked so. Every change is saved at once.
  */
 @Composable
-fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categories: Map<String, Category>,
+fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categories: Map<String, Category>, shops: Map<String, String>,
+               details: Map<String, io.github.mayueanyou.lifetracker.money.Reading.Transaction>,
                onChanged: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -236,14 +237,15 @@ fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categ
                             c.alsoFrom.takeIf { it.isNotEmpty() }?.let { "also from ${it.joinToString()} — counted once" },
                         ).joinToString(" · ").ifEmpty { null }
                         // Read again with today's rules: a charge stored before they knew its bank's wording gains its shop.
-                        val shop = p.merchant ?: Reading.merchant(p.app, p.title, p.text,
-                            useTitle = KnownApps.role(p.pkg) !in setOf(Role.MESSAGES, Role.EMAIL))
+                        // As the day was filed: read again with today's rules, or learned from the sender's other messages.
+                        val shop = shops["p${p.id}"] ?: Categories.shop(p)
                         Line(
                             left = (shop ?: MoneyApps.name(p.pkg, p.app)) + " · " + timeOfDay(p.time),
                             sub = note,
                             right = Money.format(p.amount, p.currency),
                             struck = cleared || c.sameAsItem,
                         )
+                        TransactionFields(details["p${p.id}"])
                         // The notification's own words, so what it was for is never a mystery.
                         Text("“" + listOf(p.title, p.text).filter { it.isNotBlank() }.joinToString(" — ") + "” · " +
                             MoneyApps.name(p.pkg, p.app), fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -251,7 +253,7 @@ fun CostEditor(entry: Entry, money: EntryMoney?, screen: List<AppSession>, categ
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // What it was for: a guess from the shop or the place, one tap to put right -- for this shop from now on.
                             CategoryChip(categories["p${p.id}"]) { picked ->
-                                change { Categories.choose(context, Categories.keyFor(p), picked) }
+                                change { Categories.choose(context, Categories.keyFor(p, shop), picked) }
                             }
                             Spacer(Modifier.weight(1f))
                             TextButton(onClick = { notPurchase = p }, contentPadding = PaddingValues(0.dp)) {
