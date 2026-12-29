@@ -79,7 +79,9 @@ object Reading {
         RegexOption.IGNORE_CASE)
 
     // BofA puts the merchant after the card: "Credit card charge $16.19 Credit card 1234 KFC G135340".
-    private val AFTER_CARD = Regex("\\b(?:card|account)\\s*(?:ending(?:\\s+in)?\\s*)?[*•]*\\d{4}\\s*(?<merchant>\\S.*)$",
+    // BofA's texts: "Credit card charge $12.40, credit card -1234, BLUE DOOR COFFEE, 01/02/27. STOP to end ...":
+    // a dash before the digits, and the merchant between commas.
+    private val AFTER_CARD = Regex("\\b(?:card|account)\\s*(?:ending(?:\\s+in)?\\s*)?[-*•]*\\d{4}[,:]?\\s*(?<merchant>\\S.*)$",
         RegexOption.IGNORE_CASE)
 
     // "... $16.19 at KFC", "... 12,50 € chez Monoprix" -- the merchant after the word for "at".
@@ -165,7 +167,8 @@ object Reading {
         AT_MERCHANT.find(text)?.let { m -> clean(m.groups["merchant"]!!.value)?.let { return it } }
         CAPS_MERCHANT.find(text)?.let { m -> clean(m.groups["merchant"]!!.value)?.let { return it } }
         AFTER_CARD.find(text)?.let { m ->
-            clean(m.groups["merchant"]!!.value.replace(Regex("(?i)^(?:at|with|@|for)\\s+"), ""))?.let { return it }
+            // Up to the next comma -- what follows one is the date and the bank's sign-off, not the shop.
+            clean(m.groups["merchant"]!!.value.substringBefore(",").replace(Regex("(?i)^(?:at|with|@|for)\\s+"), ""))?.let { return it }
         }
         if (!useTitle) return null
         val t = title.trim()

@@ -30,9 +30,14 @@ class MoneyTest {
 
     @Test fun thousandsAndStoreNumbers() {
         assertEquals(1234.5, Reading.purchase("Debit card purchase", "\$1,234.50 at SHOP #12")!!.value, 1e-9)
-        assertEquals("Tops Markets", Reading.tidy("TOPS MARKETS #362"))
+        assertEquals("Fresh Markets", Reading.tidy("FRESH MARKETS #101"))
         assertEquals("Asia Food Market 2", Reading.tidy("ASIA FOOD MARKET 2"))
         assertEquals("KFC", Reading.merchant("Bank", "Purchase", "You spent \$16.19 at KFC on 11/17"))
+        // BofA's texts: a dash before the card's digits, the shop between commas, a store number to drop.
+        assertEquals("Blue Door Coffee", Reading.merchant("Messages", "55555",
+            "BofA: Credit card charge \$12.40, credit card -1234, BLUE DOOR COFFEE, 01/02/27. STOP to end account texts", useTitle = false))
+        assertEquals("Fresh Markets", Reading.merchant("Messages", "55555",
+            "BofA: Credit card charge \$31.15, credit card -1234, FRESH MARKETS #101, 01/03/27. STOP to end account texts", useTitle = false))
         // Discover's texts carry on after the shop: "... at TRADER JOES was made on 12/15."
         assertEquals("Trader Joes", Reading.merchant("Messages", "Discover",
             "Discover Card: A transaction of \$23.40 at TRADER JOES was made on 12/15.", useTitle = false))

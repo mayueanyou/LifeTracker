@@ -20,6 +20,8 @@ class CategoriesTest {
         assertEquals(Category.SHOPPING, of("Amazon Mktpl"))
         assertEquals(Category.SHOPPING, of("Target"))
         assertEquals(Category.FOOD, of("lunch with Sam"))
+        assertEquals(Category.FOOD, of("Blue Door Coffee"))
+        assertEquals(Category.FOOD, of("Fresh Markets"))
     }
 
     @Test fun placesWhenTheNameSaysNothing() {
