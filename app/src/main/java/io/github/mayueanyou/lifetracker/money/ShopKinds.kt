@@ -13,7 +13,7 @@ import java.util.Locale
  * nothing on the phone can tell: its name, searched near where it was paid
  * -- "Davis Hot Chicken" -> amenity=fast_food. Only the shop's name and a
  * position rounded to about a kilometre are sent; no amount, card or time.
- * Off with "Look up place names online". Answers, and "nothing found", are
+ * Answers, and "nothing found", are
  * kept on the phone, so a shop is asked about once.
  */
 object ShopKinds {

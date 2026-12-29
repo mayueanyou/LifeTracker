@@ -33,8 +33,9 @@ object Lookups {
     private const val SEARCH_M = 90
     private const val NEAR_M = 35.0
 
-    fun allowed(context: Context) =
-        context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("lookups", true)
+    /** Always: names, shop kinds and addresses are always looked up -- no switch since 0.19. */
+    @Suppress("UNUSED_PARAMETER")
+    fun allowed(context: Context) = true
 
     fun setAllowed(context: Context, on: Boolean) =
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("lookups", on).apply()
@@ -154,6 +155,29 @@ object Lookups {
             if (away <= NEAR_M && (near == null || away < near.first)) near = away to Spot(name, false, tag)
         }
         return near?.second ?: Spot(null, false)
+    }
+
+    /** "120 Main Street, Syracuse, NY" -- a saved place's address, from OpenStreetMap. Null when no answer. */
+    fun address(context: Context, lat: Double, lon: Double): String? {
+        val url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=$lat&lon=$lon"
+        val a = JSONObject(http(url, null, 10_000) ?: return null).optJSONObject("address") ?: return null
+        val street = listOf(a.optString("house_number"), a.optString("road")).filter { it.isNotBlank() }.joinToString(" ")
+        val town = listOf("city", "town", "village", "suburb", "county").map { a.optString(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
+        val state = a.optString("ISO3166-2-lvl4").substringAfter('-', "").ifEmpty { a.optString("state") }
+        return listOf(street, town, state).filter { it.isNotBlank() }.joinToString(", ").ifEmpty { null }
+    }
+
+    /** Looks up the address of every saved place without one; a second apart, as OpenStreetMap asks. Returns how many. */
+    suspend fun fillAddresses(context: Context): Int {
+        val dao = LifeDb.get(context).places()
+        var found = 0
+        for (p in dao.places().filter { it.address == null }.take(10)) {
+            val a = runCatching { address(context, p.latitude, p.longitude) }.getOrNull() ?: continue
+            dao.setAddress(p.id, a)
+            found++
+            delay(1100)
+        }
+        return found
     }
 
     private fun street(lat: Double, lon: Double): String? {

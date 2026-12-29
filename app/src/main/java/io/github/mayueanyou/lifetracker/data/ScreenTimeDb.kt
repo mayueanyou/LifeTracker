@@ -72,7 +72,7 @@ interface ScreenTimeDao {
 @Database(
     entities = [ScreenDayRow::class, ScreenAppRow::class, FixRow::class, PlaceRow::class, LookupRow::class,
         PaymentRow::class, CostItemRow::class, ScreenSessionRow::class, MoneyRuleRow::class],
-    version = 8, exportSchema = true,
+    version = 9, exportSchema = true,
 )
 abstract class LifeDb : RoomDatabase() {
     abstract fun screenTime(): ScreenTimeDao
@@ -85,7 +85,7 @@ abstract class LifeDb : RoomDatabase() {
 
         fun get(context: Context): LifeDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, LifeDb::class.java, "life.db")
-                .addMigrations(ADD_FIXES, ADD_PLACES, ADD_MONEY, ADD_SESSIONS, ADD_MONEY_REVIEW, PLACE_IDS, LOOKUP_TAGS)
+                .addMigrations(ADD_FIXES, ADD_PLACES, ADD_MONEY, ADD_SESSIONS, ADD_MONEY_REVIEW, PLACE_IDS, LOOKUP_TAGS, PLACE_DETAILS)
                 .build().also { instance = it }
         }
 
@@ -154,6 +154,14 @@ abstract class LifeDb : RoomDatabase() {
                 db.execSQL("INSERT INTO `place_new` (`name`, `latitude`, `longitude`, `radius`) SELECT `name`, `latitude`, `longitude`, `radius` FROM `place`")
                 db.execSQL("DROP TABLE `place`")
                 db.execSQL("ALTER TABLE `place_new` RENAME TO `place`")
+            }
+        }
+
+        /** 0.18 -> 0.19: a saved place's address and when it was saved. Every place is kept. */
+        private val PLACE_DETAILS = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `place` ADD COLUMN `address` TEXT")
+                db.execSQL("ALTER TABLE `place` ADD COLUMN `addedAt` INTEGER NOT NULL DEFAULT 0")
             }
         }
 

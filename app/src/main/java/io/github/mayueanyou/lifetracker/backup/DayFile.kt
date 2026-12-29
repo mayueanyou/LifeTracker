@@ -224,7 +224,8 @@ object DayFile {
     suspend fun writePlaces(context: Context): String {
         val places = JSONArray()
         LifeDb.get(context).places().places().forEach {
-            places.put(JSONObject().put("name", it.name).put("lat", it.latitude).put("lon", it.longitude).put("radius", it.radius))
+            places.put(JSONObject().put("name", it.name).put("lat", it.latitude).put("lon", it.longitude).put("radius", it.radius)
+                .putOpt("address", it.address).put("added", it.addedAt))
         }
         return JSONObject().put("app", APP).put("format", FORMAT).put("places", places).toString(1)
     }
@@ -239,7 +240,8 @@ object DayFile {
             // Already here: the same name at the same spot.
             if (have.any { it.name == p.getString("name") &&
                     io.github.mayueanyou.lifetracker.engine.Geo.metres(it.latitude, it.longitude, p.getDouble("lat"), p.getDouble("lon")) < 50 }) continue
-            dao.upsert(PlaceRow(p.getString("name"), p.getDouble("lat"), p.getDouble("lon"), p.getDouble("radius")))
+            dao.upsert(PlaceRow(p.getString("name"), p.getDouble("lat"), p.getDouble("lon"), p.getDouble("radius"),
+                address = p.optString("address").ifEmpty { null }, addedAt = p.optLong("added", 0L)))
             added++
         }
         return added

@@ -28,7 +28,7 @@ enum class Disclosure(val title: String, val body: String, val keptHow: String) 
             "without you opening the app.",
         "Your locations are kept on this phone, and in your own Google Drive only if you turn on backup. " +
             "To name the places you stay, the coordinates of a spot can be sent to OpenStreetMap services, " +
-            "with no name or account attached — you can turn that off in Settings. Nothing is sent to the developer.",
+            "with no name or account attached. Nothing is sent to the developer.",
     ),
     BACKGROUND_LOCATION(
         "Location all the time",

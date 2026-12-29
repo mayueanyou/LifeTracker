@@ -63,8 +63,7 @@ yourself a little better.
   OpenStreetMap. To name the places you stay, the app can ask OpenStreetMap
   services what is at a spot — the coordinates only, with no name or account
   attached — and, for a purchase it cannot place, what kind of shop it was:
-  only the shop's name, near where you were. One switch in Settings turns
-  both off. Backups go straight from
+  only the shop's name, near where you were. Backups go straight from
   your phone to your Drive, and the app can see only the files it created
   there, nothing else in your Drive.
 - **Open source.** Every line of the app is in this repository, so anyone can
