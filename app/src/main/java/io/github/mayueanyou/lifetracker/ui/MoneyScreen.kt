@@ -91,7 +91,11 @@ fun MoneyScreen(day: LocalDate, onDay: (LocalDate) -> Unit) {
         while (true) {
             data = withContext(Dispatchers.IO) {
                 val zone = ZoneId.systemDefault()
-                val money = DayBuilder.build(context, day, zone, withScreen = false).money
+                var money = DayBuilder.build(context, day, zone, withScreen = false).money
+                // Shops nothing on the phone could file: what kind of place each is, asked once.
+                if (money.lookFor.isNotEmpty() && io.github.mayueanyou.lifetracker.money.ShopKinds.fill(context, money.lookFor) > 0) {
+                    money = DayBuilder.build(context, day, zone, withScreen = false).money
+                }
                 val m = Money.month(context, YearMonth.from(day), zone)
                 Spending(day, money.total, money.byCategory, Money.spent(money), m, money.currency ?: m.currency)
             }

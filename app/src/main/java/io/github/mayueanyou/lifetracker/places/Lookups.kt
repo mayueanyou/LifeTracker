@@ -175,7 +175,7 @@ object Lookups {
         return inside
     }
 
-    private fun http(url: String, post: String?, timeoutMs: Int): String? {
+    internal fun http(url: String, post: String?, timeoutMs: Int): String? {
         val conn = URL(url).openConnection() as HttpURLConnection
         return try {
             conn.connectTimeout = timeoutMs

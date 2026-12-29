@@ -58,7 +58,19 @@ object Categories {
             "pizza|papa john|five guys|shake shack|sweetgreen|panda express|restaurant|grill|kitchen|diner|bistro|" +
             "sushi|ramen|\\bpho\\b|noodle|\\bdeli\\b|trader joe|whole foods|safeway|kroger|\\bqfc\\b|wegmans|aldi|" +
             "lidl|publix|albertsons|h-?e-?b\\b|sprouts|food lion|stop ?& ?shop|grocer|supermarket|market|tesco|" +
-            "sainsbury|carrefour|mercadona|7-?eleven",
+            "sainsbury|carrefour|mercadona|7-?eleven|" +
+            // What is served: a shop named for its food is food, whatever else it is called.
+            "chicken|wings?\\b|bbq|barbe?cue|smokehouse|taqueria|burrito|tacos|cantina|kebab|gyro|halal|shawarma|falafel|" +
+            "curry|tandoor|biryani|dumpling|hot ?pot|\\bpoke\\b|bagel|donut|doughnut|creamery|gelato|ice cream|froyo|" +
+            "frozen yogurt|juice|smoothie|brew(ing|ery|pub)|taproom|tavern|\\bpub\\b|\\bbar\\b|saloon|winery|steak|" +
+            "seafood|oyster|crab|lobster|\\bwok\\b|eatery|trattoria|osteria|pizzeria|pasta|sandwich|hoagie|cheesesteak|" +
+            "\\bsubs\\b|teriyaki|bento|izakaya|bistro|brasserie|patisserie|boulangerie|crepe|waffle|pancake|ihop|denny|" +
+            "cracker barrel|waffle house|buffet|canteen|food ?truck|wingstop|zaxby|raising cane|\\bcane'?s\\b|culver|" +
+            "whataburger|in-n-out|jack in the box|arby|\\bsonic\\b|dairy queen|krispy|bojangles|el pollo|qdoba|cava|" +
+            "chopt|jersey mike|jimmy john|firehouse sub|potbelly|wawa|sheetz|tim horton|little caesar|wing ?stop|" +
+            "olive garden|applebee|chili'?s|outback|red lobster|cheesecake|nando|pret\\b|greggs|costa coffee|dutch bros|" +
+            "tropical smoothie|jamba|insomnia|crumbl|nothing bundt|baskin|cold stone|carvel|grocery|groceries|liquor|" +
+            "wine ?(shop|store)|butcher|fishmonger",
         Category.SHOPPING to "amazon|amzn|target|walmart|costco|best ?buy|ikea|home depot|lowe'?s|macy|nordstrom|" +
             "tj ?maxx|marshalls|\\bross\\b|kohl'?s|uniqlo|h&m|zara|\\bgap\\b|old navy|nike|apple store|\\bcvs\\b|" +
             "walgreens|rite aid|pharmacy|ebay|etsy|temu|shein|wayfair|\\bstore\\b|\\bshop\\b|\\bmall\\b|" +
@@ -103,10 +115,13 @@ object Categories {
      * otherwise file a purchase made at home or school under Shopping.
      */
     fun filed(chosen: Map<String, Category>, key: String?, name: String?, onTrip: Boolean, placeTag: String?, placeName: String?,
-              placeExact: Boolean = true): Filed {
+              placeExact: Boolean = true, shopTag: String? = null): Filed {
         key?.let { chosen[it] }?.let { return Filed(it, "you chose it") }
         if (onTrip) return Filed(Category.TRANSPORT, "paid on a trip")
         byName(name)?.let { return Filed(it, "from the shop's name") }
+        byWords(chosen, name)?.let { (c, word) -> return Filed(c, "like other shops you filed (\u201c$word\u201d)") }
+        // What OpenStreetMap says the shop itself is -- looked up by its name, near where it was paid.
+        byTag(shopTag)?.let { return Filed(it, "from OpenStreetMap: ${shopTag!!.substringAfter('=').replace('_', ' ')}") }
         val fromTag = byTag(placeTag)?.takeIf { placeExact || it != Category.SHOPPING }
         (fromTag ?: if (placeExact) byName(placeName) else null)?.let { return Filed(it, "from the place: ${placeName ?: "where you were"}") }
         return Filed(Category.OTHER, "no clue yet — tap the category to choose")
@@ -114,6 +129,27 @@ object Categories {
 
     fun of(chosen: Map<String, Category>, key: String?, name: String?, onTrip: Boolean, placeTag: String?, placeName: String?,
            placeExact: Boolean = true): Category = filed(chosen, key, name, onTrip, placeTag, placeName, placeExact).category
+
+    // Words too common to say what a shop sells.
+    private val PLAIN_WORDS = setOf("the", "and", "inc", "llc", "ltd", "corp", "company", "store", "stores", "shop", "shops",
+        "market", "markets", "center", "centre", "online", "service", "services", "group", "north", "south", "east", "west",
+        "street", "city", "new", "pay", "payment", "card", "purchase", "intl", "international")
+
+    /**
+     * From your own choices: the words of shops you filed, and what you filed
+     * them under. A new shop sharing a telling word with them -- "Hattie's Hot
+     * Chicken" after "Davis Hot Chicken" -- goes the same way, if they agree.
+     */
+    fun byWords(chosen: Map<String, Category>, name: String?): Pair<Category, String>? {
+        if (name.isNullOrBlank() || chosen.isEmpty()) return null
+        fun words(s: String) = s.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 4 && it !in PLAIN_WORDS && it.none { c -> c.isDigit() } }
+        val votes = HashMap<String, MutableSet<Category>>()
+        chosen.forEach { (k, c) -> if (!k.contains(':')) words(k).forEach { w -> votes.getOrPut(w) { HashSet() } += c } }
+        val hits = words(name).mapNotNull { w -> votes[w]?.takeIf { it.size == 1 }?.let { w to it.first() } }
+        val cats = hits.map { it.second }.toSet()
+        return if (cats.size == 1) cats.first() to hits.first().first else null
+    }
 
     /** What a choice is kept by: the shop, or a typed item's words -- the same next time, whatever the case or spacing. */
     fun key(name: String?): String? =
@@ -177,7 +213,8 @@ object Categories {
      * by -- is added up per category, so the categories make the day's total.
      */
     fun file(money: DayMoney, entries: List<io.github.mayueanyou.lifetracker.engine.Entry>, chosen: Map<String, Category>,
-             details: Map<Long, Reading.Transaction> = emptyMap()): DayMoney {
+             details: Map<Long, Reading.Transaction> = emptyMap(), kinds: Map<String, String> = emptyMap()): DayMoney {
+        val lookFor = ArrayList<Pair<String, Pair<Double, Double>?>>()
         val shops = details.mapNotNull { (id, t) -> t.merchant?.let { id to it } }.toMap()
         if (money.total == null && money.perEntry.isEmpty() && money.unplaced.isEmpty()) return money
         val cats = HashMap<String, Category>()
@@ -189,8 +226,21 @@ object Categories {
         fun trip(e: io.github.mayueanyou.lifetracker.engine.Entry?) = e is io.github.mayueanyou.lifetracker.engine.Entry.JourneyEntry
         fun keep(id: String, f: Filed): Category { cats[id] = f.category; whys[id] = f.why; return f.category }
         fun shopOf(c: Charge) = shops[c.payment.id] ?: shop(c.payment)
-        fun chargeFiled(c: Charge, e: io.github.mayueanyou.lifetracker.engine.Entry?) = filed(chosen, keyFor(c.payment, shopOf(c)), shopOf(c),
-            trip(e), place(e)?.tag, place(e)?.place, place(e)?.exact == true)
+        fun chargeFiled(c: Charge, e: io.github.mayueanyou.lifetracker.engine.Entry?): Filed {
+            val shop = shopOf(c)
+            val f = filed(chosen, keyFor(c.payment, shop), shop, trip(e), place(e)?.tag, place(e)?.place, place(e)?.exact == true,
+                shopTag = key(shop)?.let { kinds[it] })
+            // Still a mystery, with a name to ask about: look it up, near where it was paid.
+            if (f.category == Category.OTHER && shop != null && key(shop) !in kinds) {
+                val at = when (e) {
+                    is io.github.mayueanyou.lifetracker.engine.Entry.StayEntry -> e.stay.lat to e.stay.lon
+                    is io.github.mayueanyou.lifetracker.engine.Entry.JourneyEntry -> e.journey.toLat to e.journey.toLon
+                    null -> null
+                }
+                lookFor += shop to at
+            }
+            return f
+        }
         money.perEntry.forEach { (i, m) ->
             val e = entries.getOrNull(i)
             m.charges.forEach { c ->
@@ -216,7 +266,7 @@ object Categories {
         val rest = (money.total ?: 0.0) - sums.values.sum()
         if (rest > 0.005) add(Category.OTHER, rest)
         return money.copy(categories = cats, why = whys, shops = shops.mapKeys { "p${it.key}" },
-            details = details.mapKeys { "p${it.key}" },
+            details = details.mapKeys { "p${it.key}" }, lookFor = lookFor,
             byCategory = sums.mapValues { Math.round(it.value * 100) / 100.0 }.filterValues { it > 0 })
     }
 }

@@ -249,7 +249,8 @@ fun SettingsScreen(onTour: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Look up place names online", style = MaterialTheme.typography.titleSmall)
-                        Text("Asks OpenStreetMap what a spot is called, once per spot. Off keeps the phone fully offline.",
+                        Text("Asks OpenStreetMap what a spot is called, and what kind of place a shop you paid at is " +
+                            "(only its name, near where you were), once each. Off keeps the phone fully offline.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = lookups, onCheckedChange = { Lookups.setAllowed(context, it); lookups = it })

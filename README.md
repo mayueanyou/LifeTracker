@@ -62,7 +62,9 @@ yourself a little better.
 - **The little that goes online is limited and listed.** Map tiles come from
   OpenStreetMap. To name the places you stay, the app can ask OpenStreetMap
   services what is at a spot — the coordinates only, with no name or account
-  attached — and you can turn that off in Settings. Backups go straight from
+  attached — and, for a purchase it cannot place, what kind of shop it was:
+  only the shop's name, near where you were. One switch in Settings turns
+  both off. Backups go straight from
   your phone to your Drive, and the app can see only the files it created
   there, nothing else in your Drive.
 - **Open source.** Every line of the app is in this repository, so anyone can
@@ -83,7 +85,8 @@ yourself a little better.
   the drive it was paid on; one tap puts it right for that shop for good.
   Every purchase is read into the same fields — shop, amount, city, card, bank,
   online — whatever bank or app it comes from; a bank no one has taught the app
-  is learned from its own messages.
+  is learned from its own messages. A shop no rule knows is filed by what you
+  filed similar shops under, or by what OpenStreetMap says it is.
   The Money tab shows the day or the month as a ring chart of its categories.
   On Time, Money and Screen, tap the date for a calendar of the month, each
   day with its journey time, spending or screen time.

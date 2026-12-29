@@ -141,6 +141,11 @@ fun RecordScreen(day: LocalDate, onDay: (LocalDate) -> Unit, onOpenSettings: () 
                 }
                 if (answered > 0) record = withContext(Dispatchers.IO) { DayBuilder.build(context, day) }
             }
+            // Shops nothing on the phone could file: what kind of place each is, asked once.
+            if (built.money.lookFor.isNotEmpty() &&
+                withContext(Dispatchers.IO) { io.github.mayueanyou.lifetracker.money.ShopKinds.fill(context, built.money.lookFor) } > 0) {
+                record = withContext(Dispatchers.IO) { DayBuilder.build(context, day) }
+            }
             if (day != LocalDate.now()) break
             delay(60_000)      // today keeps moving
         }

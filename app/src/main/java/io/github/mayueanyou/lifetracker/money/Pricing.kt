@@ -39,6 +39,8 @@ data class DayMoney(
     val shops: Map<String, String> = emptyMap(),
     /** Each charge read into its fields -- shop, where, card, bank, online -- by "p<payment id>". */
     val details: Map<String, Reading.Transaction> = emptyMap(),
+    /** Shops nothing on the phone could file, with where they were paid: to ask OpenStreetMap about ([ShopKinds]). */
+    val lookFor: List<Pair<String, Pair<Double, Double>?>> = emptyList(),
     /** What was counted, by category: it adds up to [total]. */
     val byCategory: Map<Category, Double> = emptyMap(),
 ) {

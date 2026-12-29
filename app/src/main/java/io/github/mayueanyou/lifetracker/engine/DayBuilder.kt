@@ -94,7 +94,8 @@ object DayBuilder {
         val moneyDao = LifeDb.get(context).money()
         val counted = Purchases.between(context, dayStart, dayEnd)
         val money = Categories.file(Pricing.price(entries, counted.payments, moneyDao.items(dayStart, dayEnd), now, counted.also),
-            entries, Categories.chosen(context), io.github.mayueanyou.lifetracker.money.Shops.of(context, counted.payments))
+            entries, Categories.chosen(context), io.github.mayueanyou.lifetracker.money.Shops.of(context, counted.payments),
+            io.github.mayueanyou.lifetracker.money.ShopKinds.all(context))
         // A shop the map cannot name is still named on the card -- but only by a
         // charge made inside the stay: one matched in the minutes after it may
         // be from the next shop you walked to.
